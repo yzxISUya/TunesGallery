@@ -42,15 +42,30 @@ export interface ReliefMaps {
   aspect: number;
 }
 
+// Cache generated relief maps by imageUrl so switching artists horizontally is instant!
+const reliefCache = new Map<string, Promise<ReliefMaps>>();
+
 /**
- * Generates separate Wall Stone Maps and Portrait Relief Maps so that
- * areas far from the mouse cursor are 100% flat, undisturbed stone wall (height = 0),
- * and the Eason Chan sculpture only emerges locally where the cursor illuminates/sweeps!
+ * Generates separate Wall Stone Maps and Portrait Relief Maps for any studio portrait
+ * (supports both pure-black backgrounds like Eason Chan and studio-grey backgrounds like Kay Tse).
  */
-export async function generatePortraitReliefMaps(
+export function generatePortraitReliefMaps(
   imageUrl = '/images/eason-portrait.jpg',
   width = 1200,
   height = 800
+): Promise<ReliefMaps> {
+  const cached = reliefCache.get(imageUrl);
+  if (cached) return cached;
+
+  const promise = buildPortraitReliefMaps(imageUrl, width, height);
+  reliefCache.set(imageUrl, promise);
+  return promise;
+}
+
+async function buildPortraitReliefMaps(
+  imageUrl: string,
+  width: number,
+  height: number
 ): Promise<ReliefMaps> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
@@ -65,12 +80,39 @@ export async function generatePortraitReliefMaps(
   const drawW = width - padX * 2;
   const drawH = height - padY * 1.5;
 
+  // Sample original image to detect studio background color (top-left & top-right corners)
+  const rawCanvas = document.createElement('canvas');
+  rawCanvas.width = width;
+  rawCanvas.height = height;
+  const rawCtx = rawCanvas.getContext('2d')!;
+  rawCtx.drawImage(img, 0, 0, width, height);
+  const samplePixels = rawCtx.getImageData(0, 0, width, height).data;
+
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  let sampleCount = 0;
+  for (let sy = 4; sy < 28; sy += 4) {
+    for (const sx of [8, 20, width - 20, width - 8]) {
+      const sIdx = (sy * width + sx) * 4;
+      bgR += samplePixels[sIdx];
+      bgG += samplePixels[sIdx + 1];
+      bgB += samplePixels[sIdx + 2];
+      sampleCount++;
+    }
+  }
+  bgR /= sampleCount;
+  bgG /= sampleCount;
+  bgB /= sampleCount;
+  const bgFillStyle = `rgb(${Math.round(bgR)}, ${Math.round(bgG)}, ${Math.round(bgB)})`;
+  const isLightBackdrop = (bgR + bgG + bgB) / 3 > 50;
+
   // 1. Fine-scale canvas
   const fineCanvas = document.createElement('canvas');
   fineCanvas.width = width;
   fineCanvas.height = height;
   const fineCtx = fineCanvas.getContext('2d')!;
-  fineCtx.fillStyle = '#000000';
+  fineCtx.fillStyle = bgFillStyle;
   fineCtx.fillRect(0, 0, width, height);
   fineCtx.filter = 'blur(1.6px)';
   fineCtx.drawImage(img, padX, padY, drawW, drawH);
@@ -81,18 +123,18 @@ export async function generatePortraitReliefMaps(
   midCanvas.width = width;
   midCanvas.height = height;
   const midCtx = midCanvas.getContext('2d')!;
-  midCtx.fillStyle = '#000000';
+  midCtx.fillStyle = bgFillStyle;
   midCtx.fillRect(0, 0, width, height);
   midCtx.filter = 'blur(11px)';
   midCtx.drawImage(img, padX, padY, drawW, drawH);
   const midPixels = midCtx.getImageData(0, 0, width, height).data;
 
-  // 3. Macro silhouette cushion canvas
+  // 3. Macro silhouette cushion canvas (universal background matting via chroma + color distance)
   const maskCanvas = document.createElement('canvas');
   maskCanvas.width = width;
   maskCanvas.height = height;
   const maskCtx = maskCanvas.getContext('2d')!;
-  maskCtx.fillStyle = '#000000';
+  maskCtx.fillStyle = bgFillStyle;
   maskCtx.fillRect(0, 0, width, height);
   maskCtx.drawImage(img, padX, padY, drawW, drawH);
   const maskImgData = maskCtx.getImageData(0, 0, width, height);
@@ -102,8 +144,19 @@ export async function generatePortraitReliefMaps(
     const r = mData[i];
     const g = mData[i + 1];
     const b = mData[i + 2];
-    const maxC = Math.max(r, g, b);
-    const fg = Math.min(255, Math.max(0, (maxC - 11) * 9.5));
+
+    // Euclidean distance from sampled studio backdrop + chroma saturation boost (captures brown/black hair on grey backdrop!)
+    const dr = r - bgR;
+    const dg = g - bgG;
+    const db = b - bgB;
+    const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
+    const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+
+    const metric = isLightBackdrop ? colorDist + saturation * 0.85 : Math.max(r, g, b);
+    const threshold = isLightBackdrop ? 13.0 : 11.0;
+    const scale = isLightBackdrop ? 8.0 : 9.5;
+
+    const fg = Math.min(255, Math.max(0, (metric - threshold) * scale));
     mData[i] = fg;
     mData[i + 1] = fg;
     mData[i + 2] = fg;
@@ -147,21 +200,23 @@ export async function generatePortraitReliefMaps(
       const fgMask = softMaskPixels[pIdx] / 255.0;
 
       const rawDetail = lFine - lMid;
-      const liftedMid = Math.pow(Math.max(0.0, lMid), 0.64);
+      // Compress bright white dress highlights slightly on light-backdrop portraits so face & dress stay balanced
+      const toneExponent = isLightBackdrop ? 0.72 : 0.64;
+      const liftedMid = Math.pow(Math.max(0.0, lMid), toneExponent);
 
-      const darkRegionWeight = 1.0 - Math.min(1.0, lMid * 2.1);
+      const darkRegionWeight = 1.0 - Math.min(1.0, lMid * 2.0);
       const sculpturalDetail =
-        rawDetail * 0.38 + Math.abs(rawDetail) * darkRegionWeight * 0.38;
+        rawDetail * 0.40 + Math.abs(rawDetail) * darkRegionWeight * 0.42;
 
       const rawPortrait =
-        macroCushion * 0.32 +
-        liftedMid * 0.50 +
+        macroCushion * 0.34 +
+        liftedMid * 0.48 +
         sculpturalDetail;
 
       const bottomEdgeFade =
         y > height * 0.88 ? Math.max(0, 1.0 - (y - height * 0.88) / (height * 0.11)) : 1.0;
 
-      // Pure stone wall texture (subtle plaster mottling & fine grain)
+      // Pure stone wall texture
       const aspectU = u * (width / height);
       const plasterMacro = fbm(aspectU * 5.5 + 1.3, v * 5.5 + 2.7, 4) * 0.032;
       const plasterMid = fbm(aspectU * 19.0, v * 19.0, 3) * 0.015;
@@ -174,14 +229,13 @@ export async function generatePortraitReliefMaps(
 
       const primaryCrack = Math.exp(-n1 * 48.0);
       const secondaryVein = Math.exp(-n2 * 28.0) * 0.38;
-      const faceDistance = Math.hypot(u - 0.51, v - 0.38);
+      const faceDistance = Math.hypot(u - 0.52, v - 0.32);
       const crackSuppression = Math.min(1.0, Math.max(0.12, (faceDistance - 0.16) * 3.2));
       veinData[idx] = Math.min(1.0, (primaryCrack + secondaryVein) * crackSuppression);
 
       const wallH = plasterMacro + plasterMid + plasterFine - primaryCrack * 0.018 * crackSuppression;
       wallHeightData[idx] = wallH;
 
-      // Portrait pure delta height (0 outside the figure)
       const pH = Math.max(0.0, rawPortrait * fgMask * bottomEdgeFade * 0.85);
       portraitHeightData[idx] = Math.min(1.0, pH);
     }
@@ -204,7 +258,6 @@ export async function generatePortraitReliefMaps(
       const xm1 = Math.max(0, x - 1);
       const xp1 = Math.min(width - 1, x + 1);
 
-      // 1. Full Sculpted Portrait + Wall Normal
       const hL = wallHeightData[flippedY * width + xm1] + portraitHeightData[flippedY * width + xm1];
       const hR = wallHeightData[flippedY * width + xp1] + portraitHeightData[flippedY * width + xp1];
       const hD = wallHeightData[yp1 * width + x] + portraitHeightData[yp1 * width + x];
@@ -215,7 +268,6 @@ export async function generatePortraitReliefMaps(
       const dy = (hD - hU) * portraitNormalStrength;
       const len = Math.sqrt(dx * dx + dy * dy + 1.0);
 
-      // 2. Flat Undisturbed Stone Wall Normal (when portrait height = 0)
       const wL = wallHeightData[flippedY * width + xm1];
       const wR = wallHeightData[flippedY * width + xp1];
       const wD = wallHeightData[yp1 * width + x];

@@ -1,5 +1,6 @@
 export interface Track {
   id: string;
+  artistId: 'eason' | 'kay';
   index: string;
   number: string;
   title: string;
@@ -16,6 +17,22 @@ export interface Track {
   lyricExcerpt: string;
   reliefMotif: 'fuji' | 'clockwork' | 'silk' | 'eclipse' | 'echo';
   layout: 'center-wide' | 'right-large' | 'left-large' | 'right-portrait' | 'left-offset';
+}
+
+export interface ArtistProfile {
+  id: 'eason' | 'kay';
+  roman: string;
+  name: string;
+  englishName: string;
+  shortBrand: string;
+  portraitUrl: string;
+  eraSpan: string;
+  baselineSubtitle: string;
+  heroStatement: string;
+  anthologyHeadline: string;
+  interludeQuote: string;
+  hotspots: Array<[number, number]>;
+  tracks: Track[];
 }
 
 /**
@@ -47,10 +64,8 @@ function createEditorialArtwork(
       <rect width="900" height="580" fill="url(#g1)" />
       <rect width="900" height="580" fill="url(#sun1)" />
       <circle cx="450" cy="185" r="46" fill="#efe9de" opacity="0.82" />
-      <!-- Mt Fuji silhouette & snow ridges -->
       <path d="M 60 470 Q 310 380 412 238 L 488 238 Q 590 380 840 470 Z" fill="#181d21" />
       <path d="M 412 238 L 488 238 L 522 292 L 495 280 L 472 308 L 450 278 L 426 305 L 398 278 L 378 292 Z" fill="#dcd8cf" opacity="0.78" />
-      <!-- Mist layers -->
       <rect y="395" width="900" height="85" fill="#c7c4bc" opacity="0.12" />
       <rect y="435" width="900" height="145" fill="#0d0f11" opacity="0.85" />
     `,
@@ -177,7 +192,7 @@ function createEditorialArtwork(
       <circle cx="450" cy="290" r="135" fill="#171717" opacity="0.88" />
       <circle cx="485" cy="290" r="115" fill="#e6e4e0" opacity="0.82" />
     `,
-    // 9. 无条件 - Ethereal golden cloudscape above a tranquil sea (Cartier Above the Clouds vibe)
+    // 9. 无条件 - Ethereal golden cloudscape above a tranquil sea
     9: `
       <defs>
         <linearGradient id="g9" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -211,11 +226,97 @@ function createEditorialArtwork(
         <line x1="-143" y1="82" x2="143" y2="-82" stroke-width="0.6" />
       </g>
     `,
+    // 11. 喜帖街 (Kay Tse) - Fading crimson & gold-leaf wedding invitations drifting over demolished stone arches
+    11: `
+      <defs>
+        <linearGradient id="g11" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#2e1816" />
+          <stop offset="48%" stop-color="#4d2922" />
+          <stop offset="100%" stop-color="#140c0b" />
+        </linearGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g11)" />
+      <g transform="translate(450, 285)" stroke="#e6c387" fill="none">
+        <rect x="-110" y="-150" width="220" height="300" stroke-width="1.2" opacity="0.55" />
+        <rect x="-92" y="-132" width="184" height="264" stroke-width="0.6" opacity="0.35" />
+        <circle cx="0" cy="0" r="56" stroke-width="1.5" opacity="0.75" />
+        <path d="M -40 0 L 40 0 M 0 -40 L 0 40" stroke-width="1" opacity="0.5" />
+        <path d="M -180 110 Q -40 30 190 -90" stroke="#f5e3c4" stroke-width="0.9" opacity="0.4" />
+      </g>
+    `,
+    // 12. 钟无艳 (Kay Tse) - Half-illuminated porcelain mask & asymmetrical crimson shadow
+    12: `
+      <defs>
+        <linearGradient id="g12" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#cfc9be" />
+          <stop offset="49.5%" stop-color="#a8a093" />
+          <stop offset="50.5%" stop-color="#241517" />
+          <stop offset="100%" stop-color="#120b0c" />
+        </linearGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g12)" />
+      <circle cx="450" cy="285" r="142" fill="none" stroke="#e8dfd1" stroke-width="1.4" opacity="0.65" />
+      <path d="M 450 143 A 142 142 0 0 1 592 285 L 450 285 Z" fill="#6b282c" opacity="0.55" />
+      <circle cx="450" cy="285" r="48" fill="none" stroke="#d4b88c" stroke-width="1" opacity="0.8" />
+    `,
+    // 13. 罗生门 (Kay Tse & Juno Mak) - Ten-year mist, frosted glass & a phantom rose in Reykjavik twilight
+    13: `
+      <defs>
+        <radialGradient id="g13" cx="50%" cy="45%" r="70%">
+          <stop offset="0%" stop-color="#404c59" />
+          <stop offset="52%" stop-color="#1e252d" />
+          <stop offset="100%" stop-color="#0c0f13" />
+        </radialGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g13)" />
+      <g transform="translate(450, 280)" fill="none" stroke="#dce4ec">
+        <circle cx="-48" cy="0" r="115" stroke-width="1.1" opacity="0.45" />
+        <circle cx="48" cy="0" r="115" stroke-width="1.1" opacity="0.45" />
+        <circle cx="0" cy="0" r="42" stroke="#e6b8c0" stroke-width="1.6" opacity="0.75" />
+        <line x1="-260" y1="0" x2="260" y2="0" stroke-width="0.6" opacity="0.25" />
+      </g>
+    `,
+    // 14. 祝英台 (Kay Tse) - Classical folding fan & twin symmetrical butterfly wings in jade and gold
+    14: `
+      <defs>
+        <linearGradient id="g14" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#1d2b28" />
+          <stop offset="55%" stop-color="#2c3e3a" />
+          <stop offset="100%" stop-color="#0e1614" />
+        </linearGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g14)" />
+      <g transform="translate(450, 350)" stroke="#dfcca8" fill="none">
+        <path d="M -210 -60 A 220 220 0 0 1 210 -60 L 0 0 Z" stroke-width="1.3" opacity="0.65" />
+        <path d="M -160 -45 A 168 168 0 0 1 160 -45" stroke-width="0.8" opacity="0.4" />
+        <line x1="0" y1="0" x2="-140" y2="-165" stroke-width="0.7" opacity="0.4" />
+        <line x1="0" y1="0" x2="-70" y2="-205" stroke-width="0.7" opacity="0.4" />
+        <line x1="0" y1="0" x2="0" y2="-220" stroke-width="0.9" opacity="0.55" />
+        <line x1="0" y1="0" x2="70" y2="-205" stroke-width="0.7" opacity="0.4" />
+        <line x1="0" y1="0" x2="140" y2="-165" stroke-width="0.7" opacity="0.4" />
+      </g>
+    `,
+    // 15. 3/8 (Kay Tse) - Warm amber apartment window light & architectural proportion lines (3:8)
+    15: `
+      <defs>
+        <linearGradient id="g15" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#362e27" />
+          <stop offset="58%" stop-color="#695747" />
+          <stop offset="100%" stop-color="#191512" />
+        </linearGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g15)" />
+      <g stroke="#f0dfc5" fill="none">
+        <rect x="260" y="95" width="380" height="360" stroke-width="1.2" opacity="0.55" />
+        <line x1="402" y1="95" x2="402" y2="455" stroke-width="1.2" opacity="0.55" />
+        <line x1="260" y1="230" x2="640" y2="230" stroke-width="1.2" opacity="0.55" />
+        <rect x="260" y="95" width="142" height="135" fill="#f0dfc5" fill-opacity="0.18" stroke="none" />
+      </g>
+    `,
   };
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 580" width="900" height="580">
     ${artworks[variant] || artworks[1]}
-    <!-- Subtle editorial frame & typography overlay inside the canvas -->
     <text x="42" y="528" fill="#ffffff" font-family="sans-serif" font-size="13" letter-spacing="1.5" opacity="0.88">${title}  <tspan opacity="0.5">${english}</tspan></text>
     <text x="858" y="528" text-anchor="end" fill="#ffffff" font-family="Georgia, serif" font-size="14" letter-spacing="3" opacity="0.7">${roman} · ${year}</text>
   </svg>`;
@@ -223,9 +324,10 @@ function createEditorialArtwork(
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-export const tracks: Track[] = [
+export const easonTracks: Track[] = [
   {
-    id: 'track-01',
+    id: 'eason-01',
+    artistId: 'eason',
     index: 'I',
     number: '01',
     title: '富士山下',
@@ -244,7 +346,8 @@ export const tracks: Track[] = [
     layout: 'center-wide',
   },
   {
-    id: 'track-02',
+    id: 'eason-02',
+    artistId: 'eason',
     index: 'II',
     number: '02',
     title: '陀飞轮',
@@ -263,7 +366,8 @@ export const tracks: Track[] = [
     layout: 'right-large',
   },
   {
-    id: 'track-03',
+    id: 'eason-03',
+    artistId: 'eason',
     index: 'III',
     number: '03',
     title: '浮夸',
@@ -282,7 +386,8 @@ export const tracks: Track[] = [
     layout: 'left-large',
   },
   {
-    id: 'track-04',
+    id: 'eason-04',
+    artistId: 'eason',
     index: 'IV',
     number: '04',
     title: '一丝不挂',
@@ -301,7 +406,8 @@ export const tracks: Track[] = [
     layout: 'right-portrait',
   },
   {
-    id: 'track-05',
+    id: 'eason-05',
+    artistId: 'eason',
     index: 'V',
     number: '05',
     title: '最佳损友',
@@ -320,7 +426,8 @@ export const tracks: Track[] = [
     layout: 'left-offset',
   },
   {
-    id: 'track-06',
+    id: 'eason-06',
+    artistId: 'eason',
     index: 'VI',
     number: '06',
     title: 'K歌之王',
@@ -339,7 +446,8 @@ export const tracks: Track[] = [
     layout: 'right-large',
   },
   {
-    id: 'track-07',
+    id: 'eason-07',
+    artistId: 'eason',
     index: 'VII',
     number: '07',
     title: 'Shall We Talk',
@@ -358,7 +466,8 @@ export const tracks: Track[] = [
     layout: 'left-large',
   },
   {
-    id: 'track-08',
+    id: 'eason-08',
+    artistId: 'eason',
     index: 'VIII',
     number: '08',
     title: '十年',
@@ -377,7 +486,8 @@ export const tracks: Track[] = [
     layout: 'right-portrait',
   },
   {
-    id: 'track-09',
+    id: 'eason-09',
+    artistId: 'eason',
     index: 'IX',
     number: '09',
     title: '无条件',
@@ -396,7 +506,8 @@ export const tracks: Track[] = [
     layout: 'center-wide',
   },
   {
-    id: 'track-10',
+    id: 'eason-10',
+    artistId: 'eason',
     index: 'X',
     number: '10',
     title: '零下几分钟',
@@ -415,3 +526,163 @@ export const tracks: Track[] = [
     layout: 'left-offset',
   },
 ];
+
+export const kayTracks: Track[] = [
+  {
+    id: 'kay-01',
+    artistId: 'kay',
+    index: 'I',
+    number: '01',
+    title: '喜帖街',
+    englishTitle: 'Wedding Card Street',
+    artist: '谢安琪 Kay Tse',
+    lyricist: '黄伟文',
+    composer: 'Eric Kwok',
+    album: 'Binary',
+    duration: '03:28',
+    year: '2008',
+    coverUrl: createEditorialArtwork(11, 'I', '喜帖街', 'Wedding Card Street', '2008'),
+    audioSrc: '/audio/涛神气十足 - 谢安琪 - 喜帖街.mp3',
+    lyricExcerpt: '忘掉种过的花，重新的出发，放弃理想吧；别再看，尘封的喜帖，你正在要搬家。',
+    commentary: '黄伟文借湾仔利东街的清拆，写尽一整个时代的聚散与无常。谢安琪温婉而坚韧的声线，在推土机与旧日金箔喜帖的废墟之上，筑起一座关于释怀与告别的浮雕。',
+    reliefMotif: 'silk',
+    layout: 'center-wide',
+  },
+  {
+    id: 'kay-02',
+    artistId: 'kay',
+    index: 'II',
+    number: '02',
+    title: '钟无艳',
+    englishTitle: 'Wu Yen',
+    artist: '谢安琪 Kay Tse',
+    lyricist: '林夕',
+    composer: 'Christopher Chak',
+    album: '3/8',
+    duration: '04:36',
+    year: '2007',
+    coverUrl: createEditorialArtwork(12, 'II', '钟无艳', 'Wu Yen', '2007'),
+    audioSrc: '/audio/涛神气十足 - 谢安琪 - 钟无艳.mp3',
+    lyricExcerpt: '没有得你的允许，我都会爱下去；互相祝福心软之际或者准我吻下去。',
+    commentary: '泽日生（Christopher Chak）标志性的连绵长句与林夕极尽卑微却又倔强的词作交织。半边脸在微光下含笑，半边脸隐入冷冽的石刻阴影。',
+    reliefMotif: 'eclipse',
+    layout: 'right-large',
+  },
+  {
+    id: 'kay-03',
+    artistId: 'kay',
+    index: 'III',
+    number: '03',
+    title: '罗生门',
+    englishTitle: 'Rashomon',
+    artist: '麦浚龙 / 谢安琪',
+    lyricist: '黄伟文',
+    composer: '伍乐城',
+    album: 'Addendum',
+    duration: '04:35',
+    year: '2015',
+    coverUrl: createEditorialArtwork(13, 'III', '罗生门', 'Rashomon', '2015'),
+    audioSrc: '/audio/涛神气十足 - 麦浚龙、谢安琪 - 罗生门.mp3',
+    lyricExcerpt: '那动人时光，不用常回看；能提取温暖，以后渡严寒，就关起那间房。',
+    commentary: '《耿耿于怀》十年后的冰岛终章。男声困在十年前的旧滤镜里独自感动，而谢安琪一开口便如清晨破雾的冷光——原来最深沉的慈悲，是劝执迷者放下那朵从未盛开的玫瑰。',
+    reliefMotif: 'fuji',
+    layout: 'left-large',
+  },
+  {
+    id: 'kay-04',
+    artistId: 'kay',
+    index: 'IV',
+    number: '04',
+    title: '祝英台',
+    englishTitle: 'Butterfly Lovers',
+    artist: '谢安琪 Kay Tse',
+    lyricist: '周博贤',
+    composer: 'Cousin Fung',
+    album: 'Yelling',
+    duration: '04:08',
+    year: '2009',
+    coverUrl: createEditorialArtwork(14, 'IV', '祝英台', 'Butterfly Lovers', '2009'),
+    audioSrc: '/audio/涛神气十足 - 谢安琪 - 祝英台.mp3',
+    lyricExcerpt: '倘梁山伯知道真相，定会惊叹英台刚强；不再单向待嫁的痴想，能独当一面振翅高翔。',
+    commentary: '周博贤将古典戏曲意象重塑为现代女性的独立宣言。折扇轻合之间，祝英台不再是依附于化蝶悲剧的符号，而是破壁而出的当代雕塑。',
+    reliefMotif: 'echo',
+    layout: 'right-portrait',
+  },
+  {
+    id: 'kay-05',
+    artistId: 'kay',
+    index: 'V',
+    number: '05',
+    title: '3/8',
+    englishTitle: 'Three Eighths',
+    artist: '谢安琪 Kay Tse',
+    lyricist: '周博贤',
+    composer: '周博贤',
+    album: '3/8',
+    duration: '03:52',
+    year: '2007',
+    coverUrl: createEditorialArtwork(15, 'V', '3/8', 'Three Eighths', '2007'),
+    audioSrc: '/audio/涛神气十足 - 谢安琪 - 3_8.mp3',
+    lyricExcerpt: '望向街中，千百扇窗；各自有光，映照着日与夜的跌宕。',
+    commentary: '人生行至八分之三的刻度，回望青涩、直面当下。极具人文温度的港乐叙事，像一束掠过城市石墙的暖光，轻轻照亮每个普通人的喜怒哀乐。',
+    reliefMotif: 'clockwork',
+    layout: 'left-offset',
+  },
+];
+
+export const artists: ArtistProfile[] = [
+  {
+    id: 'eason',
+    roman: 'I',
+    name: '陈奕迅',
+    englishName: 'EASON CHAN',
+    shortBrand: 'IMMERSIVE GARDEN · EASON',
+    portraitUrl: '/images/eason-portrait.jpg',
+    eraSpan: '2000 — 2015',
+    baselineSubtitle: 'Innovative sonic experiences archive',
+    heroStatement:
+      'Transcend anything heard or felt before by carving ten timeless melodies of Eason Chan into light and stone.',
+    anthologyHeadline:
+      'Ten timeless recordings by Eason Chan, preserved in light and carved relief — where every lyric lingers like chisel marks in stone.',
+    interludeQuote:
+      '“明年今日，未见你一年，谁舍得改变——那些被刻进浮雕的旋律，在每次微光亮起时重新呼吸。”',
+    hotspots: [
+      [0.51, 0.62], // Eyes & brow bridge
+      [0.48, 0.22], // Wristwatch & crossed hands
+      [0.46, 0.76], // Left curly hair locks
+      [0.57, 0.74], // Right curly hair locks
+      [0.51, 0.49], // Smile & cheekbones
+      [0.37, 0.36], // Left denim shoulder
+      [0.64, 0.36], // Right denim shoulder
+      [0.50, 0.35], // Knitted tie & collar
+    ],
+    tracks: easonTracks,
+  },
+  {
+    id: 'kay',
+    roman: 'II',
+    name: '谢安琪',
+    englishName: 'KAY TSE',
+    shortBrand: 'IMMERSIVE GARDEN · KAY TSE',
+    portraitUrl: '/images/kaytse-portrait.jpg',
+    eraSpan: '2007 — 2015',
+    baselineSubtitle: 'Poetic urban fables carved in relief',
+    heroStatement:
+      'Where city fables and unspoken tenderness are sculpted into eternal relief — five iconic chapters of Kay Tse.',
+    anthologyHeadline:
+      'Five essential recordings by Kay Tse, capturing the grace of farewells and urban poetry in luminous bas-relief.',
+    interludeQuote:
+      '“忘掉种过的花，重新的出发——当旧街化作浮雕的纹理，唯有歌声在微光中永不拆迁。”',
+    hotspots: [
+      [0.53, 0.70], // Kay's eyes & brow
+      [0.53, 0.58], // Lips & cheekbones
+      [0.55, 0.41], // Jeweled necklace
+      [0.41, 0.62], // Flowing left hair waves
+      [0.65, 0.56], // Flowing right hair waves
+      [0.46, 0.24], // Draped white gown folds
+    ],
+    tracks: kayTracks,
+  },
+];
+
+export const tracks: Track[] = easonTracks;

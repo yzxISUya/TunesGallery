@@ -43,3 +43,4 @@ test-results/
 
 # Optional: Uncomment the line below if you do NOT want to track large local MP3 files in Git
 # public/audio/*.mp3
+teach/

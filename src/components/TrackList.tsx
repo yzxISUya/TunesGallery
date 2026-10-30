@@ -1,8 +1,9 @@
 import React from 'react';
-import { Track } from '../data/tracks';
+import { ArtistProfile, Track } from '../data/tracks';
 import { ThemeMode } from './BasReliefCanvas';
 
 interface TrackListProps {
+  artist: ArtistProfile;
   tracks: Track[];
   currentTrack: Track;
   isPlaying: boolean;
@@ -11,6 +12,7 @@ interface TrackListProps {
 }
 
 export const TrackList: React.FC<TrackListProps> = ({
+  artist,
   tracks,
   currentTrack,
   isPlaying,
@@ -22,17 +24,19 @@ export const TrackList: React.FC<TrackListProps> = ({
   const secondaryText = isLight ? 'text-[#141414]/68' : 'text-[#eae6df]/68';
   const mutedText = isLight ? 'text-[#141414]/45' : 'text-[#eae6df]/42';
 
+  const interludeIndex = Math.max(1, Math.floor(tracks.length / 2) - 1);
+
   return (
     <section id="collection-section" className="relative z-10 w-full px-6 md:px-16 lg:px-24 pb-48">
       {/* Editorial Intro Statement (mirrors Immersive Garden's "Our approach" centered serif block) */}
       <div className="max-w-4xl mx-auto text-center py-36 md:py-48">
         <p className={`font-serif-display text-lg md:text-xl mb-6 ${secondaryText}`}>
-          Our Curated Anthology
+          {artist.roman}. {artist.name} · {artist.englishName} Anthology
         </p>
         <h2
           className={`font-serif-display text-3xl sm:text-5xl md:text-[3.35rem] font-normal leading-[1.16] tracking-[-0.01em] ${primaryText}`}
         >
-          Ten timeless recordings by Eason Chan, preserved in light and carved relief — where every lyric lingers like chisel marks in stone.
+          {artist.anthologyHeadline}
         </h2>
       </div>
 
@@ -41,8 +45,6 @@ export const TrackList: React.FC<TrackListProps> = ({
         {tracks.map((track, idx) => {
           const isCurrent = currentTrack.id === track.id;
           const isActivePlaying = isCurrent && isPlaying;
-
-          // Staggered alignment patterns matching immersive-g.com
           const layoutMode = track.layout;
 
           return (
@@ -72,7 +74,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                           </span>
                         </div>
                         <p className={`mt-2 text-xs tracking-[0.14em] uppercase ${mutedText}`}>
-                          {track.year} · 《{track.album}》 · 词 {track.lyricist} / 曲 {track.composer}
+                          {track.year} · {track.artist} · 《{track.album}》 · 词 {track.lyricist} / 曲 {track.composer}
                         </p>
                       </div>
                       <p className={`text-sm leading-relaxed max-w-md ${secondaryText}`}>
@@ -113,7 +115,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                     </p>
 
                     <div className={`mt-6 text-[11px] tracking-[0.16em] uppercase ${mutedText}`}>
-                      《{track.album}》 · 词：{track.lyricist} · 曲：{track.composer} · {track.duration}
+                      {track.artist} · 《{track.album}》 · 词：{track.lyricist} · 曲：{track.composer} · {track.duration}
                     </div>
                   </div>
 
@@ -176,20 +178,20 @@ export const TrackList: React.FC<TrackListProps> = ({
                       {track.commentary}
                     </p>
                     <div className={`mt-6 text-[11px] tracking-[0.16em] uppercase ${mutedText}`}>
-                      {track.year} · 《{track.album}》 · 词 {track.lyricist} / 曲 {track.composer}
+                      {track.year} · {track.artist} · 《{track.album}》 · 词 {track.lyricist} / 曲 {track.composer}
                     </div>
                   </div>
                 </>
               )}
 
-              {/* Interlude Poetic Quote after Track 5 (mirrors David Whyte text-only interlude on IG) */}
-              {idx === 4 && (
+              {/* Interlude Poetic Quote midway through the artist's anthology */}
+              {idx === interludeIndex && (
                 <div className="md:col-span-12 pt-28 pb-12 text-center max-w-3xl mx-auto">
                   <p className={`text-xs tracking-[0.28em] uppercase mb-4 ${mutedText}`}>
                     INTERLUDE · 岁月回响
                   </p>
                   <p className={`font-serif-display text-2xl md:text-4xl italic leading-relaxed ${primaryText}`}>
-                    “明年今日，未见你一年，谁舍得改变——那些被刻进浮雕的旋律，在每次微光亮起时重新呼吸。”
+                    {artist.interludeQuote}
                   </p>
                 </div>
               )}

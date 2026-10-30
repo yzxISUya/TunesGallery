@@ -6,6 +6,8 @@ import { generatePortraitReliefMaps } from '../utils/proceduralRelief';
 export type ThemeMode = 'obsidian' | 'alabaster';
 
 interface BasReliefSceneProps {
+  portraitUrl: string;
+  hotspots: Array<[number, number]>;
   isPlaying: boolean;
   activeMotif: 'fuji' | 'clockwork' | 'silk' | 'eclipse' | 'echo';
   scrollProgress: number;
@@ -40,7 +42,7 @@ const VERTEX_SHADER = /* glsl */ `
     vUv = uv;
     vPortraitUv = clamp(getContainUv(uv, uPlaneAspect, uImageAspect), 0.002, 0.998);
 
-    // Sample portrait height (0 on flat wall, >0 on Eason figure)
+    // Sample portrait height (0 on flat wall, >0 on artist figure)
     float portraitHeight = texture2D(uHeightMap, vPortraitUv).r;
 
     // Sample high-precision asymmetric reveal field (fast rise on approach, slow half-speed decay on leave + optional random pulse)
@@ -193,19 +195,9 @@ interface AutonomousPulse {
   intensity: number;
 }
 
-// Curated anchor zones on Eason's portrait (eyes, curly hair, smile, crossed hands, tourbillon watch, collar)
-const PORTRAIT_HOTSPOTS: Array<[number, number]> = [
-  [0.51, 0.62], // Eyes & brow bridge
-  [0.48, 0.22], // Wristwatch & crossed hands
-  [0.46, 0.76], // Left curly hair locks
-  [0.57, 0.74], // Right curly hair locks
-  [0.51, 0.49], // Smile & cheekbones
-  [0.37, 0.36], // Left denim shoulder & sleeve folds
-  [0.64, 0.36], // Right denim shoulder & sleeve folds
-  [0.50, 0.35], // Knitted tie & collar
-];
-
 function SculpturalBasRelief({
+  portraitUrl,
+  hotspots,
   isPlaying,
   scrollProgress,
   themeMode,
@@ -221,7 +213,7 @@ function SculpturalBasRelief({
     const floatGrid = new Float32Array(GRID_SIZE * GRID_SIZE);
     const bytes = new Uint8Array(GRID_SIZE * GRID_SIZE * 4);
 
-    // Subtle initial focal reveal on Eason's eyes when page first loads
+    // Subtle initial focal reveal on portrait's primary focal point when page first loads
     for (let y = 0; y < GRID_SIZE; y++) {
       const v = y / (GRID_SIZE - 1);
       for (let x = 0; x < GRID_SIZE; x++) {
@@ -277,9 +269,10 @@ function SculpturalBasRelief({
     [placeholder, trailTexture]
   );
 
+  // Load and switch 3D portrait relief maps whenever portraitUrl changes
   useEffect(() => {
     let mounted = true;
-    generatePortraitReliefMaps('/images/eason-portrait.jpg', 1200, 800)
+    generatePortraitReliefMaps(portraitUrl, 1200, 800)
       .then((maps) => {
         if (!mounted || !shaderMatRef.current) return;
         shaderMatRef.current.uniforms.uPortraitNormalMap.value = maps.portraitNormalMap;
@@ -288,12 +281,34 @@ function SculpturalBasRelief({
         shaderMatRef.current.uniforms.uVeinMap.value = maps.veinMap;
         shaderMatRef.current.uniforms.uImageAspect.value = maps.aspect;
         shaderMatRef.current.needsUpdate = true;
+
+        // Trigger a gentle welcoming reveal swell around the new artist's face and upper shoulder
+        const [focusX, focusY] = hotspots[0] ?? [0.5, 0.62];
+        const [secX, secY] = hotspots[1] ?? [0.5, 0.42];
+        pulsesRef.current = [
+          {
+            uvX: focusX,
+            uvY: focusY,
+            age: 0.55,
+            duration: 4.5,
+            radius: 0.27,
+            intensity: 0.9,
+          },
+          {
+            uvX: secX,
+            uvY: secY,
+            age: 0.25,
+            duration: 4.2,
+            radius: 0.23,
+            intensity: 0.75,
+          },
+        ];
       })
       .catch((err) => console.error('Failed to generate portrait relief maps:', err));
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [portraitUrl, hotspots]);
 
   const mouseTarget = useRef(new THREE.Vector2(0.0, 0.18));
   const smoothedMouse = useRef(new THREE.Vector2(0.0, 0.18));
@@ -326,16 +341,15 @@ function SculpturalBasRelief({
     let dominantPulse: AutonomousPulse | null = null;
     let maxPulseEnv = 0;
 
-    if (ambientPulseEnabled) {
+    if (ambientPulseEnabled && hotspots.length > 0) {
       nextPulseTimerRef.current -= dt;
       if (nextPulseTimerRef.current <= 0 && pulsesRef.current.length < 2) {
-        // Pick a portrait hotspot different from the last one, with slight organic jitter
-        let pickIdx = Math.floor(Math.random() * PORTRAIT_HOTSPOTS.length);
+        let pickIdx = Math.floor(Math.random() * hotspots.length);
         if (pickIdx === lastHotspotIdxRef.current) {
-          pickIdx = (pickIdx + 1) % PORTRAIT_HOTSPOTS.length;
+          pickIdx = (pickIdx + 1) % hotspots.length;
         }
         lastHotspotIdxRef.current = pickIdx;
-        const [hx, hy] = PORTRAIT_HOTSPOTS[pickIdx];
+        const [hx, hy] = hotspots[pickIdx];
 
         pulsesRef.current.push({
           uvX: hx + (Math.random() - 0.5) * 0.08,
@@ -358,7 +372,6 @@ function SculpturalBasRelief({
       if (p.age < p.duration) {
         activePulses.push(p);
         const normAge = p.age / p.duration;
-        // Smooth bell envelope: gentle swell (first 35%) and slow subside (last 65%)
         const env = Math.sin(normAge * Math.PI);
         if (env > maxPulseEnv) {
           maxPulseEnv = env;
@@ -370,9 +383,9 @@ function SculpturalBasRelief({
 
     // 2. Update Asymmetric Reveal Field:
     // - Fast Attack (rate = 14.0/s) when cursor approaches
-    // - Half-Speed Slow Decay (rate = 0.26/s -> takes ~3.8 seconds to gently subside) when cursor leaves!
+    // - Half-Speed Slow Decay (rate = 0.26/s -> takes ~3.8 seconds to gently subside) when cursor leaves
     const attackRate = 14.0;
-    const decayRate = 0.26; // Half of previous decay speed for a lingering sculptural memory
+    const decayRate = 0.26;
     const cursorRadius = isPlaying ? 0.26 : 0.23;
 
     for (let y = 0; y < GRID_SIZE; y++) {
@@ -485,6 +498,8 @@ function SculpturalBasRelief({
 }
 
 export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
+  portraitUrl,
+  hotspots,
   isPlaying,
   activeMotif,
   scrollProgress,
@@ -506,6 +521,8 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
         }}
       >
         <SculpturalBasRelief
+          portraitUrl={portraitUrl}
+          hotspots={hotspots}
           isPlaying={isPlaying}
           activeMotif={activeMotif}
           scrollProgress={scrollProgress}

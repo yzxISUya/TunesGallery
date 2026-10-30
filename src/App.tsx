@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Lenis from 'lenis';
-import { tracks, Track } from './data/tracks';
+import { artists, ArtistProfile, Track } from './data/tracks';
 import { BasReliefCanvas, ThemeMode } from './components/BasReliefCanvas';
 import { Navbar, CrestIcon } from './components/Navbar';
 import { TrackList } from './components/TrackList';
 import { PlayerBar } from './components/PlayerBar';
 
 export function App() {
-  const [currentTrack, setCurrentTrack] = useState<Track>(tracks[0]);
+  const [activeArtist, setActiveArtist] = useState<ArtistProfile>(artists[0]);
+  const [currentTrack, setCurrentTrack] = useState<Track>(artists[0].tracks[0]);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
@@ -81,6 +82,33 @@ export function App() {
     audio.volume = isMuted ? 0 : volume;
   }, [volume, isMuted]);
 
+  const handleSelectArtist = useCallback(
+    (artistId: string) => {
+      const targetArtist = artists.find((a) => a.id === artistId);
+      if (!targetArtist || targetArtist.id === activeArtist.id) return;
+
+      setActiveArtist(targetArtist);
+      setCurrentTrack(targetArtist.tracks[0]);
+      setCurrentTime(0);
+
+      // Smoothly scroll back to top so the user immediately sees the new artist's 3D portrait relief
+      if (lenisRef.current) {
+        lenisRef.current.scrollTo(0, { duration: 1.1 });
+      }
+    },
+    [activeArtist.id]
+  );
+
+  const handleCycleArtist = useCallback(
+    (direction: -1 | 1) => {
+      const currentIndex = artists.findIndex((a) => a.id === activeArtist.id);
+      const nextIndex = (currentIndex + direction + artists.length) % artists.length;
+      const nextArtist = artists[nextIndex];
+      handleSelectArtist(nextArtist.id);
+    },
+    [activeArtist.id, handleSelectArtist]
+  );
+
   const handleTogglePlay = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -125,18 +153,20 @@ export function App() {
   );
 
   const handlePrev = useCallback(() => {
-    const idx = tracks.findIndex((t) => t.id === currentTrack.id);
-    const prevIdx = (idx - 1 + tracks.length) % tracks.length;
-    setCurrentTrack(tracks[prevIdx]);
+    const artistTracks = activeArtist.tracks;
+    const idx = artistTracks.findIndex((t) => t.id === currentTrack.id);
+    const prevIdx = idx >= 0 ? (idx - 1 + artistTracks.length) % artistTracks.length : 0;
+    setCurrentTrack(artistTracks[prevIdx]);
     setIsPlaying(true);
-  }, [currentTrack.id]);
+  }, [activeArtist.tracks, currentTrack.id]);
 
   const handleNext = useCallback(() => {
-    const idx = tracks.findIndex((t) => t.id === currentTrack.id);
-    const nextIdx = (idx + 1) % tracks.length;
-    setCurrentTrack(tracks[nextIdx]);
+    const artistTracks = activeArtist.tracks;
+    const idx = artistTracks.findIndex((t) => t.id === currentTrack.id);
+    const nextIdx = idx >= 0 ? (idx + 1) % artistTracks.length : 0;
+    setCurrentTrack(artistTracks[nextIdx]);
     setIsPlaying(true);
-  }, [currentTrack.id]);
+  }, [activeArtist.tracks, currentTrack.id]);
 
   const handleSeek = useCallback((time: number) => {
     const audio = audioRef.current;
@@ -172,8 +202,10 @@ export function App() {
         onEnded={handleNext}
       />
 
-      {/* Fullscreen 3D Bas-Relief Interactive Canvas */}
+      {/* Fullscreen 3D Bas-Relief Interactive Canvas (switches dynamically between Eason & Kay Tse) */}
       <BasReliefCanvas
+        portraitUrl={activeArtist.portraitUrl}
+        hotspots={activeArtist.hotspots}
         isPlaying={isPlaying}
         activeMotif={currentTrack.reliefMotif}
         scrollProgress={scrollProgress}
@@ -199,14 +231,18 @@ export function App() {
         </span>
       </div>
 
-      {/* Top-Right Minimalist Navigation & Studio Index Overlay */}
+      {/* Top Horizontal Artist Switcher & Minimalist Studio Controls */}
       <Navbar
-        tracks={tracks}
+        artists={artists}
+        activeArtist={activeArtist}
+        tracks={activeArtist.tracks}
         currentTrack={currentTrack}
         isPlaying={isPlaying}
         themeMode={themeMode}
         ambientPulseEnabled={ambientPulseEnabled}
         isMenuOpen={isMenuOpen}
+        onSelectArtist={handleSelectArtist}
+        onCycleArtist={handleCycleArtist}
         onToggleTheme={() =>
           setThemeMode((prev) => (prev === 'obsidian' ? 'alabaster' : 'obsidian'))
         }
@@ -227,14 +263,14 @@ export function App() {
             <div className="md:col-start-1 md:col-span-4 flex items-center gap-5">
               <CrestIcon className="w-4 h-5 shrink-0" />
               <span className="font-serif-display text-xs md:text-[13px] tracking-[0.28em] uppercase">
-                IMMERSIVE GARDEN · EASON
+                {activeArtist.shortBrand}
               </span>
             </div>
 
             {/* Col 5-9: Center Classical Serif Baseline */}
             <div className="md:col-start-5 md:col-span-5">
               <p className="font-serif-display text-2xl sm:text-3xl md:text-[2.1rem] font-normal tracking-[-0.01em] leading-snug">
-                Innovative sonic experiences archive
+                {activeArtist.baselineSubtitle}
               </p>
             </div>
 
@@ -253,12 +289,12 @@ export function App() {
           </div>
         </section>
 
-        {/* 2. SECOND SCREEN: LEFT-ALIGNED MONUMENTAL SERIF STATEMENT (Matches IG's "Transcend anything seen or felt before...") */}
+        {/* 2. SECOND SCREEN: LEFT-ALIGNED MONUMENTAL SERIF STATEMENT */}
         <section className="min-h-[75vh] w-full px-8 md:px-16 lg:px-24 flex items-center">
           <div className="w-full max-w-[1440px] mx-auto grid grid-cols-1 md:grid-cols-12">
             <div className="md:col-start-2 md:col-span-6">
               <h1 className="font-serif-display text-4xl sm:text-5xl md:text-[3.5rem] font-normal leading-[1.15] tracking-[-0.015em]">
-                Transcend anything heard or felt before by carving ten timeless melodies into light and stone.
+                {activeArtist.heroStatement}
               </h1>
             </div>
           </div>
@@ -266,7 +302,8 @@ export function App() {
 
         {/* 3. ASYMMETRIC CURATED TRACK GALLERY */}
         <TrackList
-          tracks={tracks}
+          artist={activeArtist}
+          tracks={activeArtist.tracks}
           currentTrack={currentTrack}
           isPlaying={isPlaying}
           themeMode={themeMode}
@@ -279,7 +316,7 @@ export function App() {
             <div className="flex items-center gap-4">
               <CrestIcon className="w-3.5 h-4 opacity-70" />
               <span className="font-serif-display tracking-[0.22em] uppercase">
-                IMMERSIVE SONIC ARCHIVE · EASON CHAN
+                IMMERSIVE SONIC ARCHIVE · {activeArtist.englishName}
               </span>
             </div>
             <div className={mutedText}>
