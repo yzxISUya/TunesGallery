@@ -10,12 +10,12 @@ interface BasReliefSceneProps {
   activeMotif: 'fuji' | 'clockwork' | 'silk' | 'eclipse' | 'echo';
   scrollProgress: number;
   themeMode: ThemeMode;
+  ambientPulseEnabled: boolean;
 }
 
 const VERTEX_SHADER = /* glsl */ `
   uniform sampler2D uHeightMap;
   uniform sampler2D uTrailMap;
-  uniform vec2 uMouseUv;
   uniform float uTime;
   uniform float uScroll;
   uniform float uIsPlaying;
@@ -43,16 +43,9 @@ const VERTEX_SHADER = /* glsl */ `
     // Sample portrait height (0 on flat wall, >0 on Eason figure)
     float portraitHeight = texture2D(uHeightMap, vPortraitUv).r;
 
-    // Sample fading mouse trail mask (0 far from cursor trail, 1 along recent cursor path)
-    float trail = texture2D(uTrailMap, uv).r;
-
-    // Also compute tight radial distance to current cursor in aspect-corrected UV space
-    vec2 diffUv = (uv - uMouseUv) * vec2(uPlaneAspect, 1.0);
-    float cursorDist = length(diffUv);
-    float tightCursorSpot = smoothstep(0.32, 0.04, cursorDist);
-
-    // Combined local reveal mask: 0.0 far away (model height is 100% ZERO!), 1.0 under cursor/trail
-    float revealMask = smoothstep(0.04, 0.65, max(trail, tightCursorSpot));
+    // Sample high-precision asymmetric reveal field (fast rise on approach, slow half-speed decay on leave + optional random pulse)
+    float fieldVal = texture2D(uTrailMap, uv).r;
+    float revealMask = smoothstep(0.02, 0.72, fieldVal);
     vReveal = revealMask;
 
     // Outside revealMask, displacement is strictly 0.0 (flat wall!)
@@ -75,6 +68,8 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uVeinMap;
   uniform sampler2D uTrailMap;
   uniform vec3 uLightPos;
+  uniform vec3 uPulseLightPos;
+  uniform float uPulseStrength;
   uniform vec2 uMouseUv;
   uniform float uTime;
   uniform float uTheme; // 0.0 = Obsidian Dark Marble, 1.0 = Alabaster Plaster
@@ -87,17 +82,11 @@ const FRAGMENT_SHADER = /* glsl */ `
   varying float vReveal;
 
   void main() {
-    float trail = texture2D(uTrailMap, vUv).r;
+    // High-precision reveal mask from floating-point field
+    float fieldVal = texture2D(uTrailMap, vUv).r;
+    float reveal = smoothstep(0.02, 0.70, fieldVal);
 
-    // Tight aspect-corrected distance to cursor
-    vec2 diffUv = (vUv - uMouseUv) * vec2(uPlaneAspect, 1.0);
-    float cursorDist = length(diffUv);
-    float tightSpot = smoothstep(0.34, 0.03, cursorDist);
-
-    // Local sculptural reveal mask: 0.0 far from cursor (flat wall), 1.0 where cursor reveals the sculpture!
-    float reveal = smoothstep(0.03, 0.62, max(trail * 0.95, tightSpot));
-
-    // Effective height is scaled by reveal (0 far from mouse!)
+    // Effective height is scaled by reveal (0 far from active zones!)
     float rawHeight = texture2D(uHeightMap, vPortraitUv).r;
     float height = rawHeight * reveal;
     float vein = texture2D(uVeinMap, vPortraitUv).r;
@@ -108,15 +97,23 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec3 blendedN = mix(wallN, portraitN, reveal);
     vec3 normal = normalize(vec3(blendedN.xy * mix(0.8, 1.55, reveal), blendedN.z));
 
-    // 3D Flashlight vector from surface to cursor point light
+    // Primary 3D Flashlight vector from surface to cursor point light
     vec3 lightVec = uLightPos - vWorldPos;
     float dist = length(lightVec);
     vec3 lightDir = normalize(lightVec);
 
-    // Focused flashlight falloff (much tighter than before so far areas stay dark/unlit)
-    float torchFalloff = smoothstep(2.15, 0.15, dist);
+    // Secondary soft illumination for autonomous random pulses AND lingering slow-fading trail
+    vec3 pulseVec = uPulseLightPos - vWorldPos;
+    float pulseDist = length(pulseVec);
+    vec3 pulseDir = normalize(pulseVec);
+    float pulseFalloff = smoothstep(2.4, 0.2, pulseDist) * uPulseStrength;
 
-    // Soft Heightfield Self-Shadowing (scaled by reveal so flat wall has zero portrait shadow)
+    // Torch falloff combines direct cursor proximity and lingering reveal glow so slow-fading relief stays softly lit while sinking!
+    float directTorch = smoothstep(2.15, 0.15, dist);
+    float lingeringGlow = reveal * 0.68;
+    float torchFalloff = max(directTorch, max(lingeringGlow, pulseFalloff));
+
+    // Soft Heightfield Self-Shadowing along active light direction
     vec2 lightDirUv = normalize(uMouseUv - vUv + vec2(0.0001));
     float shadow = 0.0;
     float stepSize = 0.0045;
@@ -131,10 +128,11 @@ const FRAGMENT_SHADER = /* glsl */ `
     }
     float selfShadow = clamp(1.0 - shadow * 3.2, 0.32, 1.0);
 
-    // Diffuse & Specular from cursor torch
+    // Diffuse & Specular from cursor torch + autonomous pulse light
     float diff = max(dot(normal, lightDir), 0.0) * selfShadow;
+    float pulseDiff = max(dot(normal, pulseDir), 0.0) * selfShadow * pulseFalloff;
 
-    // Studio directional light for sculptural shading inside the revealed zone
+    // Studio directional light for sculptural shading inside any revealed zone
     vec3 keyDir = normalize(vec3(-0.45, 0.62, 0.65));
     float keyDiff = max(dot(normal, keyDir), 0.0);
 
@@ -146,35 +144,30 @@ const FRAGMENT_SHADER = /* glsl */ `
 
     // =========================================================================
     // MODE A: OBSIDIAN DARK MARBLE (Faithful to immersive-g.com/the-studio/)
-    // Far from cursor: pitch-dark obsidian wall. Near cursor: Eason relief emerges!
     // =========================================================================
     vec3 darkWall = vec3(0.028, 0.028, 0.030);
-    vec3 sculptedStone = mix(darkWall, vec3(0.17, 0.16, 0.148), height * 0.85 + vein * 0.18 * reveal);
+    vec3 sculptedStone = mix(darkWall, vec3(0.175, 0.165, 0.152), height * 0.85 + vein * 0.18 * reveal);
 
-    // Ambient is very low; illumination is concentrated in the tight reveal & torch zone
     vec3 darkLit = darkWall * 0.75;
-    darkLit += sculptedStone * (keyDiff * 0.55 + diff * 0.85) * reveal * (0.45 + 0.55 * torchFalloff);
+    darkLit += sculptedStone * (keyDiff * 0.58 + (diff + pulseDiff * 0.7) * 0.82) * reveal * (0.42 + 0.58 * torchFalloff);
     darkLit += vec3(0.45, 0.40, 0.34) * spec * reveal * torchFalloff * (0.4 + edgeSlope * 0.6);
 
-    // Subtle golden kintsugi crack glow only right under the cursor
-    float crackMask = pow(vein, 2.8) * smoothstep(1.35, 0.08, dist) * reveal;
+    // Subtle golden kintsugi crack glow under cursor or active random swell
+    float crackMask = pow(vein, 2.8) * max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7) * reveal;
     vec3 crackGlow = vec3(0.82, 0.64, 0.38) * crackMask * (0.65 + uIsPlaying * 0.35);
 
     vec3 finalDark = clamp(darkLit + crackGlow, 0.02, 0.46);
 
     // =========================================================================
     // MODE B: ALABASTER PLASTER (Faithful to immersive-g.com Home Page)
-    // Far from cursor: flat matte grey-white plaster wall. Near cursor: relief rises!
     // =========================================================================
     vec3 plasterAlbedo = vec3(0.79, 0.786, 0.776);
-    float baseNdotL = 0.64; // N=(0,0,1) dot keyDir
-    float slopeDelta = ((keyDiff - baseNdotL) * 0.68 + (diff - 0.5) * 0.42 * torchFalloff) * reveal;
+    float baseNdotL = 0.64;
+    float slopeDelta = ((keyDiff - baseNdotL) * 0.68 + (diff + pulseDiff * 0.6 - 0.5) * 0.42 * torchFalloff) * reveal;
     float shadowDarkening = (1.0 - selfShadow) * 0.38 * reveal;
 
     float sculpturalLuminance = 1.0 + slopeDelta - shadowDarkening;
     vec3 plasterLit = plasterAlbedo * sculpturalLuminance;
-
-    // Subtle warm iridescent halo at the edge of the revealed relief (like ig_mouse_move.png)
     plasterLit += vec3(0.035, 0.028, -0.01) * reveal * edgeSlope * torchFalloff;
 
     vec3 finalLight = clamp(plasterLit, 0.44, 0.92);
@@ -191,37 +184,75 @@ function createPlaceholderTexture() {
   return tex;
 }
 
+interface AutonomousPulse {
+  uvX: number;
+  uvY: number;
+  age: number;
+  duration: number;
+  radius: number;
+  intensity: number;
+}
+
+// Curated anchor zones on Eason's portrait (eyes, curly hair, smile, crossed hands, tourbillon watch, collar)
+const PORTRAIT_HOTSPOTS: Array<[number, number]> = [
+  [0.51, 0.62], // Eyes & brow bridge
+  [0.48, 0.22], // Wristwatch & crossed hands
+  [0.46, 0.76], // Left curly hair locks
+  [0.57, 0.74], // Right curly hair locks
+  [0.51, 0.49], // Smile & cheekbones
+  [0.37, 0.36], // Left denim shoulder & sleeve folds
+  [0.64, 0.36], // Right denim shoulder & sleeve folds
+  [0.50, 0.35], // Knitted tie & collar
+];
+
 function SculpturalBasRelief({
   isPlaying,
   scrollProgress,
   themeMode,
+  ambientPulseEnabled,
 }: BasReliefSceneProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const shaderMatRef = useRef<THREE.ShaderMaterial>(null);
   const { viewport } = useThree();
 
-  // Offscreen canvas for localized mouse trail reveal (fades to pure 0 black so far areas have 0 height!)
-  const { trailCtx, trailTexture } = useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = 'rgb(0, 0, 0)';
-    ctx.fillRect(0, 0, 256, 256);
+  // High-precision floating-point reveal grid (128x128) for exact asymmetric Attack (fast rise) vs Decay (half-speed slow fade)
+  const GRID_SIZE = 128;
+  const { revealFloatGrid, revealBytes, trailTexture } = useMemo(() => {
+    const floatGrid = new Float32Array(GRID_SIZE * GRID_SIZE);
+    const bytes = new Uint8Array(GRID_SIZE * GRID_SIZE * 4);
 
-    // Small initial focal reveal on Eason's eyes/face when page first opens
-    const initGrad = ctx.createRadialGradient(128, 102, 4, 128, 102, 34);
-    initGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-    initGrad.addColorStop(0.55, 'rgba(140, 140, 140, 0.45)');
-    initGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = initGrad;
-    ctx.fillRect(0, 0, 256, 256);
+    // Subtle initial focal reveal on Eason's eyes when page first loads
+    for (let y = 0; y < GRID_SIZE; y++) {
+      const v = y / (GRID_SIZE - 1);
+      for (let x = 0; x < GRID_SIZE; x++) {
+        const u = x / (GRID_SIZE - 1);
+        const d = Math.hypot((u - 0.51) * 1.5, v - 0.60);
+        const val = Math.max(0, 1.0 - d / 0.22);
+        const smoothVal = val * val * (3 - 2 * val) * 0.85;
+        floatGrid[y * GRID_SIZE + x] = smoothVal;
+        const b = Math.floor(smoothVal * 255);
+        const idx = (y * GRID_SIZE + x) * 4;
+        bytes[idx] = b;
+        bytes[idx + 1] = b;
+        bytes[idx + 2] = b;
+        bytes[idx + 3] = 255;
+      }
+    }
 
-    const tex = new THREE.CanvasTexture(canvas);
+    const tex = new THREE.DataTexture(bytes, GRID_SIZE, GRID_SIZE, THREE.RGBAFormat);
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    return { trailCanvas: canvas, trailCtx: ctx, trailTexture: tex };
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+
+    return { revealFloatGrid: floatGrid, revealBytes: bytes, trailTexture: tex };
   }, []);
+
+  // Low-frequency autonomous pulses state
+  const pulsesRef = useRef<AutonomousPulse[]>([]);
+  const nextPulseTimerRef = useRef<number>(1.2);
+  const lastHotspotIdxRef = useRef<number>(-1);
 
   const placeholder = useMemo(() => createPlaceholderTexture(), []);
 
@@ -233,6 +264,8 @@ function SculpturalBasRelief({
       uVeinMap: { value: placeholder },
       uTrailMap: { value: trailTexture },
       uLightPos: { value: new THREE.Vector3(0, 0.2, 1.15) },
+      uPulseLightPos: { value: new THREE.Vector3(0, 0, 1.25) },
+      uPulseStrength: { value: 0.0 },
       uMouseUv: { value: new THREE.Vector2(0.5, 0.6) },
       uTime: { value: 0 },
       uScroll: { value: 0 },
@@ -277,6 +310,7 @@ function SculpturalBasRelief({
 
   const planeWidth = viewport.width * 1.04;
   const planeHeight = viewport.height * 1.04;
+  const planeAspect = planeWidth / planeHeight;
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -285,27 +319,114 @@ function SculpturalBasRelief({
     const lerpFactor = 1.0 - Math.exp(-6.5 * dt);
     smoothedMouse.current.lerp(mouseTarget.current, lerpFactor);
 
-    // Fade trail canvas back to pure black (rgb(0,0,0)) so unvisited / old areas sink back into flat stone!
-    trailCtx.globalCompositeOperation = 'source-over';
-    trailCtx.fillStyle = 'rgba(0, 0, 0, 0.045)';
-    trailCtx.fillRect(0, 0, 256, 256);
-
     const uvX = smoothedMouse.current.x * 0.5 + 0.5;
     const uvY = smoothedMouse.current.y * 0.5 + 0.5;
-    const cx = uvX * 256;
-    const cy = (1.0 - uvY) * 256;
 
-    // Tight brush radius (26px out of 256px) matching immersive-g.com's localized reveal
-    trailCtx.globalCompositeOperation = 'lighter';
-    const radius = isPlaying ? 30 : 25;
-    const grad = trailCtx.createRadialGradient(cx, cy, 2, cx, cy, radius);
-    grad.addColorStop(0, 'rgba(95, 95, 95, 0.65)');
-    grad.addColorStop(0.55, 'rgba(40, 40, 40, 0.28)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    trailCtx.fillStyle = grad;
-    trailCtx.beginPath();
-    trailCtx.arc(cx, cy, radius, 0, Math.PI * 2);
-    trailCtx.fill();
+    // 1. Manage Low-Frequency Autonomous Random Pulses (when enabled)
+    let dominantPulse: AutonomousPulse | null = null;
+    let maxPulseEnv = 0;
+
+    if (ambientPulseEnabled) {
+      nextPulseTimerRef.current -= dt;
+      if (nextPulseTimerRef.current <= 0 && pulsesRef.current.length < 2) {
+        // Pick a portrait hotspot different from the last one, with slight organic jitter
+        let pickIdx = Math.floor(Math.random() * PORTRAIT_HOTSPOTS.length);
+        if (pickIdx === lastHotspotIdxRef.current) {
+          pickIdx = (pickIdx + 1) % PORTRAIT_HOTSPOTS.length;
+        }
+        lastHotspotIdxRef.current = pickIdx;
+        const [hx, hy] = PORTRAIT_HOTSPOTS[pickIdx];
+
+        pulsesRef.current.push({
+          uvX: hx + (Math.random() - 0.5) * 0.08,
+          uvY: hy + (Math.random() - 0.5) * 0.08,
+          age: 0,
+          duration: 4.2 + Math.random() * 1.8, // Slow, meditative 4.2s - 6.0s breathing cycle
+          radius: 0.22 + Math.random() * 0.06,
+          intensity: 0.72 + Math.random() * 0.18,
+        });
+
+        // Low-frequency interval before next autonomous swell (2.6s - 4.2s)
+        nextPulseTimerRef.current = 2.6 + Math.random() * 1.6;
+      }
+    }
+
+    // Advance active autonomous pulses
+    const activePulses: AutonomousPulse[] = [];
+    for (const p of pulsesRef.current) {
+      p.age += dt;
+      if (p.age < p.duration) {
+        activePulses.push(p);
+        const normAge = p.age / p.duration;
+        // Smooth bell envelope: gentle swell (first 35%) and slow subside (last 65%)
+        const env = Math.sin(normAge * Math.PI);
+        if (env > maxPulseEnv) {
+          maxPulseEnv = env;
+          dominantPulse = p;
+        }
+      }
+    }
+    pulsesRef.current = activePulses;
+
+    // 2. Update Asymmetric Reveal Field:
+    // - Fast Attack (rate = 14.0/s) when cursor approaches
+    // - Half-Speed Slow Decay (rate = 0.26/s -> takes ~3.8 seconds to gently subside) when cursor leaves!
+    const attackRate = 14.0;
+    const decayRate = 0.26; // Half of previous decay speed for a lingering sculptural memory
+    const cursorRadius = isPlaying ? 0.26 : 0.23;
+
+    for (let y = 0; y < GRID_SIZE; y++) {
+      const gv = y / (GRID_SIZE - 1);
+      for (let x = 0; x < GRID_SIZE; x++) {
+        const gu = x / (GRID_SIZE - 1);
+        const idx = y * GRID_SIZE + x;
+
+        // Cursor target contribution at (gu, gv)
+        const dx = (gu - uvX) * planeAspect;
+        const dy = gv - uvY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        let targetVal = 0.0;
+        if (dist < cursorRadius) {
+          const t = 1.0 - dist / cursorRadius;
+          targetVal = t * t * (3.0 - 2.0 * t);
+        }
+
+        // Autonomous pulse contribution (if any active)
+        for (const p of activePulses) {
+          const pdx = (gu - p.uvX) * planeAspect;
+          const pdy = gv - p.uvY;
+          const pDist = Math.sqrt(pdx * pdx + pdy * pdy);
+          if (pDist < p.radius) {
+            const pt = 1.0 - pDist / p.radius;
+            const pSpatial = pt * pt * (3.0 - 2.0 * pt);
+            const pTimeEnv = Math.sin((p.age / p.duration) * Math.PI);
+            const pVal = pSpatial * pTimeEnv * p.intensity;
+            if (pVal > targetVal) {
+              targetVal = pVal;
+            }
+          }
+        }
+
+        const currentVal = revealFloatGrid[idx];
+        let nextVal: number;
+        if (targetVal > currentVal) {
+          // Fast emergence when cursor approaches
+          nextVal = currentVal + (targetVal - currentVal) * Math.min(1.0, attackRate * dt);
+        } else {
+          // Slow, graceful half-speed recession when cursor leaves
+          const linearDrop = decayRate * dt * 0.45;
+          const expDrop = (currentVal - targetVal) * decayRate * dt * 0.85;
+          nextVal = Math.max(targetVal, currentVal - (linearDrop + expDrop));
+        }
+
+        revealFloatGrid[idx] = nextVal;
+        const b = Math.min(255, Math.max(0, Math.floor(nextVal * 255)));
+        const bIdx = idx * 4;
+        revealBytes[bIdx] = b;
+        revealBytes[bIdx + 1] = b;
+        revealBytes[bIdx + 2] = b;
+      }
+    }
     trailTexture.needsUpdate = true;
 
     if (shaderMatRef.current) {
@@ -318,12 +439,25 @@ function SculpturalBasRelief({
         dt * 4.5
       );
       u.uIsPlaying.value = THREE.MathUtils.lerp(u.uIsPlaying.value, isPlaying ? 1.0 : 0.0, dt * 4);
-      u.uPlaneAspect.value = planeWidth / planeHeight;
+      u.uPlaneAspect.value = planeAspect;
 
       const worldX = smoothedMouse.current.x * viewport.width * 0.52;
       const worldY = smoothedMouse.current.y * viewport.height * 0.52;
       u.uLightPos.value.set(worldX, worldY, 1.15);
       u.uMouseUv.value.set(uvX, uvY);
+
+      if (dominantPulse) {
+        const pWorldX = (dominantPulse.uvX * 2.0 - 1.0) * viewport.width * 0.52;
+        const pWorldY = (dominantPulse.uvY * 2.0 - 1.0) * viewport.height * 0.52;
+        u.uPulseLightPos.value.lerp(new THREE.Vector3(pWorldX, pWorldY, 1.25), dt * 4);
+        u.uPulseStrength.value = THREE.MathUtils.lerp(
+          u.uPulseStrength.value,
+          maxPulseEnv * dominantPulse.intensity,
+          dt * 4
+        );
+      } else {
+        u.uPulseStrength.value = THREE.MathUtils.lerp(u.uPulseStrength.value, 0.0, dt * 3);
+      }
     }
 
     if (meshRef.current) {
@@ -355,6 +489,7 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
   activeMotif,
   scrollProgress,
   themeMode,
+  ambientPulseEnabled,
 }) => {
   return (
     <div
@@ -375,6 +510,7 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
           activeMotif={activeMotif}
           scrollProgress={scrollProgress}
           themeMode={themeMode}
+          ambientPulseEnabled={ambientPulseEnabled}
         />
       </Canvas>
     </div>

@@ -7,8 +7,10 @@ interface NavbarProps {
   currentTrack: Track;
   isPlaying: boolean;
   themeMode: ThemeMode;
+  ambientPulseEnabled: boolean;
   isMenuOpen: boolean;
   onToggleTheme: () => void;
+  onToggleAmbientPulse: () => void;
   onToggleMenu: () => void;
   onSelectTrackFromMenu: (track: Track) => void;
 }
@@ -33,8 +35,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentTrack,
   isPlaying,
   themeMode,
+  ambientPulseEnabled,
   isMenuOpen,
   onToggleTheme,
+  onToggleAmbientPulse,
   onToggleMenu,
   onSelectTrackFromMenu,
 }) => {
@@ -46,8 +50,29 @@ export const Navbar: React.FC<NavbarProps> = ({
     <>
       {/* Top Right Minimalist Corner Control — exact Immersive Garden placement */}
       <header
-        className={`fixed top-0 right-0 z-50 px-8 md:px-12 py-8 flex items-center gap-7 pointer-events-auto transition-colors duration-500 ${textColor}`}
+        className={`fixed top-0 right-0 z-50 px-8 md:px-12 py-8 flex items-center gap-6 md:gap-7 pointer-events-auto transition-colors duration-500 ${textColor}`}
       >
+        {/* Optional Toggle: Low-frequency autonomous random relief pulse */}
+        <button
+          onClick={onToggleAmbientPulse}
+          className={`flex items-center gap-2 text-[12px] tracking-[0.04em] hover:opacity-100 transition-opacity cursor-pointer ${
+            ambientPulseEnabled ? 'opacity-90' : mutedColor
+          }`}
+          title="切换低频率随机浮雕隆起 (Ambient Autonomous Relief Pulse)"
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${
+              ambientPulseEnabled
+                ? isLight
+                  ? 'bg-[#161616] scale-110'
+                  : 'bg-[#e5d3b3] shadow-[0_0_6px_#e5d3b3] scale-110'
+                : 'bg-current opacity-30'
+            }`}
+          />
+          <span>Pulse {ambientPulseEnabled ? 'On' : 'Off'}</span>
+        </button>
+
+        {/* Material Theme Toggle */}
         <button
           onClick={onToggleTheme}
           className={`text-[12px] tracking-[0.04em] hover:opacity-100 transition-opacity cursor-pointer ${mutedColor}`}
@@ -56,6 +81,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {themeMode === 'obsidian' ? 'Alabaster Plaster' : 'Obsidian Marble'}
         </button>
 
+        {/* Studio Index Trigger */}
         <button
           onClick={onToggleMenu}
           className="flex items-center gap-3.5 text-[13px] tracking-[0.02em] cursor-pointer group"

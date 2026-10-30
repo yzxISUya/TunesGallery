@@ -15,6 +15,7 @@ export function App() {
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [themeMode, setThemeMode] = useState<ThemeMode>('obsidian');
+  const [ambientPulseEnabled, setAmbientPulseEnabled] = useState<boolean>(true);
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -177,6 +178,7 @@ export function App() {
         activeMotif={currentTrack.reliefMotif}
         scrollProgress={scrollProgress}
         themeMode={themeMode}
+        ambientPulseEnabled={ambientPulseEnabled}
       />
 
       {/* Signature Immersive Garden Floating Cursor Prompt ("Click to enable sound") */}
@@ -203,10 +205,12 @@ export function App() {
         currentTrack={currentTrack}
         isPlaying={isPlaying}
         themeMode={themeMode}
+        ambientPulseEnabled={ambientPulseEnabled}
         isMenuOpen={isMenuOpen}
         onToggleTheme={() =>
           setThemeMode((prev) => (prev === 'obsidian' ? 'alabaster' : 'obsidian'))
         }
+        onToggleAmbientPulse={() => setAmbientPulseEnabled((prev) => !prev)}
         onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
         onSelectTrackFromMenu={handleSelectTrackFromMenu}
       />
