@@ -1,0 +1,271 @@
+import * as THREE from 'three';
+
+function hash2D(x: number, y: number): number {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+function smoothNoise(x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+
+  const ux = fx * fx * (3.0 - 2.0 * fx);
+  const uy = fy * fy * (3.0 - 2.0 * fy);
+
+  const a = hash2D(ix, iy);
+  const b = hash2D(ix + 1, iy);
+  const c = hash2D(ix, iy + 1);
+  const d = hash2D(ix + 1, iy + 1);
+
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+function fbm(x: number, y: number, octaves = 4): number {
+  let value = 0.0;
+  let amplitude = 0.5;
+  for (let i = 0; i < octaves; i++) {
+    value += amplitude * smoothNoise(x, y);
+    x *= 2.02;
+    y *= 2.03;
+    amplitude *= 0.5;
+  }
+  return value;
+}
+
+export interface ReliefMaps {
+  portraitNormalMap: THREE.DataTexture;
+  wallNormalMap: THREE.DataTexture;
+  heightMap: THREE.DataTexture;
+  veinMap: THREE.DataTexture;
+  aspect: number;
+}
+
+/**
+ * Generates separate Wall Stone Maps and Portrait Relief Maps so that
+ * areas far from the mouse cursor are 100% flat, undisturbed stone wall (height = 0),
+ * and the Eason Chan sculpture only emerges locally where the cursor illuminates/sweeps!
+ */
+export async function generatePortraitReliefMaps(
+  imageUrl = '/images/eason-portrait.jpg',
+  width = 1200,
+  height = 800
+): Promise<ReliefMaps> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.onload = () => resolve(el);
+    el.onerror = (err) => reject(err);
+    el.src = imageUrl;
+  });
+
+  const padX = width * 0.08;
+  const padY = height * 0.06;
+  const drawW = width - padX * 2;
+  const drawH = height - padY * 1.5;
+
+  // 1. Fine-scale canvas
+  const fineCanvas = document.createElement('canvas');
+  fineCanvas.width = width;
+  fineCanvas.height = height;
+  const fineCtx = fineCanvas.getContext('2d')!;
+  fineCtx.fillStyle = '#000000';
+  fineCtx.fillRect(0, 0, width, height);
+  fineCtx.filter = 'blur(1.6px)';
+  fineCtx.drawImage(img, padX, padY, drawW, drawH);
+  const finePixels = fineCtx.getImageData(0, 0, width, height).data;
+
+  // 2. Mid-scale canvas
+  const midCanvas = document.createElement('canvas');
+  midCanvas.width = width;
+  midCanvas.height = height;
+  const midCtx = midCanvas.getContext('2d')!;
+  midCtx.fillStyle = '#000000';
+  midCtx.fillRect(0, 0, width, height);
+  midCtx.filter = 'blur(11px)';
+  midCtx.drawImage(img, padX, padY, drawW, drawH);
+  const midPixels = midCtx.getImageData(0, 0, width, height).data;
+
+  // 3. Macro silhouette cushion canvas
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = width;
+  maskCanvas.height = height;
+  const maskCtx = maskCanvas.getContext('2d')!;
+  maskCtx.fillStyle = '#000000';
+  maskCtx.fillRect(0, 0, width, height);
+  maskCtx.drawImage(img, padX, padY, drawW, drawH);
+  const maskImgData = maskCtx.getImageData(0, 0, width, height);
+  const mData = maskImgData.data;
+
+  for (let i = 0; i < mData.length; i += 4) {
+    const r = mData[i];
+    const g = mData[i + 1];
+    const b = mData[i + 2];
+    const maxC = Math.max(r, g, b);
+    const fg = Math.min(255, Math.max(0, (maxC - 11) * 9.5));
+    mData[i] = fg;
+    mData[i + 1] = fg;
+    mData[i + 2] = fg;
+    mData[i + 3] = 255;
+  }
+  maskCtx.putImageData(maskImgData, 0, 0);
+
+  const macroCanvas = document.createElement('canvas');
+  macroCanvas.width = width;
+  macroCanvas.height = height;
+  const macroCtx = macroCanvas.getContext('2d')!;
+  macroCtx.filter = 'blur(26px)';
+  macroCtx.drawImage(maskCanvas, 0, 0);
+  const macroPixels = macroCtx.getImageData(0, 0, width, height).data;
+
+  const softMaskCanvas = document.createElement('canvas');
+  softMaskCanvas.width = width;
+  softMaskCanvas.height = height;
+  const softMaskCtx = softMaskCanvas.getContext('2d')!;
+  softMaskCtx.filter = 'blur(6px)';
+  softMaskCtx.drawImage(maskCanvas, 0, 0);
+  const softMaskPixels = softMaskCtx.getImageData(0, 0, width, height).data;
+
+  const wallHeightData = new Float32Array(width * height);
+  const portraitHeightData = new Float32Array(width * height);
+  const veinData = new Float32Array(width * height);
+
+  for (let y = 0; y < height; y++) {
+    const v = y / height;
+    for (let x = 0; x < width; x++) {
+      const u = x / width;
+      const idx = y * width + x;
+      const pIdx = idx * 4;
+
+      const lFine =
+        (finePixels[pIdx] * 0.38 + finePixels[pIdx + 1] * 0.48 + finePixels[pIdx + 2] * 0.14) / 255.0;
+      const lMid =
+        (midPixels[pIdx] * 0.38 + midPixels[pIdx + 1] * 0.48 + midPixels[pIdx + 2] * 0.14) / 255.0;
+
+      const macroCushion = macroPixels[pIdx] / 255.0;
+      const fgMask = softMaskPixels[pIdx] / 255.0;
+
+      const rawDetail = lFine - lMid;
+      const liftedMid = Math.pow(Math.max(0.0, lMid), 0.64);
+
+      const darkRegionWeight = 1.0 - Math.min(1.0, lMid * 2.1);
+      const sculpturalDetail =
+        rawDetail * 0.38 + Math.abs(rawDetail) * darkRegionWeight * 0.38;
+
+      const rawPortrait =
+        macroCushion * 0.32 +
+        liftedMid * 0.50 +
+        sculpturalDetail;
+
+      const bottomEdgeFade =
+        y > height * 0.88 ? Math.max(0, 1.0 - (y - height * 0.88) / (height * 0.11)) : 1.0;
+
+      // Pure stone wall texture (subtle plaster mottling & fine grain)
+      const aspectU = u * (width / height);
+      const plasterMacro = fbm(aspectU * 5.5 + 1.3, v * 5.5 + 2.7, 4) * 0.032;
+      const plasterMid = fbm(aspectU * 19.0, v * 19.0, 3) * 0.015;
+      const plasterFine = fbm(aspectU * 56.0, v * 56.0, 2) * 0.008;
+
+      const warpX = fbm(aspectU * 3.5, v * 3.5, 3) * 0.3;
+      const warpY = fbm(aspectU * 3.5 + 5.2, v * 3.5 + 1.4, 3) * 0.3;
+      const n1 = Math.abs(smoothNoise((aspectU + warpX) * 4.8, (v + warpY) * 4.8) * 2.0 - 1.0);
+      const n2 = Math.abs(smoothNoise((aspectU - warpY) * 9.5, (v + warpX) * 9.5) * 2.0 - 1.0);
+
+      const primaryCrack = Math.exp(-n1 * 48.0);
+      const secondaryVein = Math.exp(-n2 * 28.0) * 0.38;
+      const faceDistance = Math.hypot(u - 0.51, v - 0.38);
+      const crackSuppression = Math.min(1.0, Math.max(0.12, (faceDistance - 0.16) * 3.2));
+      veinData[idx] = Math.min(1.0, (primaryCrack + secondaryVein) * crackSuppression);
+
+      const wallH = plasterMacro + plasterMid + plasterFine - primaryCrack * 0.018 * crackSuppression;
+      wallHeightData[idx] = wallH;
+
+      // Portrait pure delta height (0 outside the figure)
+      const pH = Math.max(0.0, rawPortrait * fgMask * bottomEdgeFade * 0.85);
+      portraitHeightData[idx] = Math.min(1.0, pH);
+    }
+  }
+
+  const portraitNormalBytes = new Uint8Array(width * height * 4);
+  const wallNormalBytes = new Uint8Array(width * height * 4);
+  const heightBytes = new Uint8Array(width * height * 4);
+  const veinBytes = new Uint8Array(width * height * 4);
+
+  const portraitNormalStrength = 14.5;
+  const wallNormalStrength = 8.0;
+
+  for (let y = 0; y < height; y++) {
+    const flippedY = height - 1 - y;
+    const ym1 = Math.max(0, flippedY - 1);
+    const yp1 = Math.min(height - 1, flippedY + 1);
+
+    for (let x = 0; x < width; x++) {
+      const xm1 = Math.max(0, x - 1);
+      const xp1 = Math.min(width - 1, x + 1);
+
+      // 1. Full Sculpted Portrait + Wall Normal
+      const hL = wallHeightData[flippedY * width + xm1] + portraitHeightData[flippedY * width + xm1];
+      const hR = wallHeightData[flippedY * width + xp1] + portraitHeightData[flippedY * width + xp1];
+      const hD = wallHeightData[yp1 * width + x] + portraitHeightData[yp1 * width + x];
+      const hU = wallHeightData[ym1 * width + x] + portraitHeightData[ym1 * width + x];
+      const hC = portraitHeightData[flippedY * width + x];
+
+      const dx = (hL - hR) * portraitNormalStrength;
+      const dy = (hD - hU) * portraitNormalStrength;
+      const len = Math.sqrt(dx * dx + dy * dy + 1.0);
+
+      // 2. Flat Undisturbed Stone Wall Normal (when portrait height = 0)
+      const wL = wallHeightData[flippedY * width + xm1];
+      const wR = wallHeightData[flippedY * width + xp1];
+      const wD = wallHeightData[yp1 * width + x];
+      const wU = wallHeightData[ym1 * width + x];
+
+      const wdx = (wL - wR) * wallNormalStrength;
+      const wdy = (wD - wU) * wallNormalStrength;
+      const wlen = Math.sqrt(wdx * wdx + wdy * wdy + 1.0);
+
+      const outIdx = (y * width + x) * 4;
+      portraitNormalBytes[outIdx] = Math.floor(((dx / len) * 0.5 + 0.5) * 255);
+      portraitNormalBytes[outIdx + 1] = Math.floor(((dy / len) * 0.5 + 0.5) * 255);
+      portraitNormalBytes[outIdx + 2] = Math.floor(((1.0 / len) * 0.5 + 0.5) * 255);
+      portraitNormalBytes[outIdx + 3] = 255;
+
+      wallNormalBytes[outIdx] = Math.floor(((wdx / wlen) * 0.5 + 0.5) * 255);
+      wallNormalBytes[outIdx + 1] = Math.floor(((wdy / wlen) * 0.5 + 0.5) * 255);
+      wallNormalBytes[outIdx + 2] = Math.floor(((1.0 / wlen) * 0.5 + 0.5) * 255);
+      wallNormalBytes[outIdx + 3] = 255;
+
+      const hByte = Math.floor(hC * 255);
+      heightBytes[outIdx] = hByte;
+      heightBytes[outIdx + 1] = hByte;
+      heightBytes[outIdx + 2] = hByte;
+      heightBytes[outIdx + 3] = 255;
+
+      const vByte = Math.floor(veinData[flippedY * width + x] * 255);
+      veinBytes[outIdx] = vByte;
+      veinBytes[outIdx + 1] = vByte;
+      veinBytes[outIdx + 2] = vByte;
+      veinBytes[outIdx + 3] = 255;
+    }
+  }
+
+  const makeTex = (bytes: Uint8Array) => {
+    const tex = new THREE.DataTexture(bytes, width, height, THREE.RGBAFormat);
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  return {
+    portraitNormalMap: makeTex(portraitNormalBytes),
+    wallNormalMap: makeTex(wallNormalBytes),
+    heightMap: makeTex(heightBytes),
+    veinMap: makeTex(veinBytes),
+    aspect: width / height,
+  };
+}

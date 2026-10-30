@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-serif: 'Cormorant Garamond', 'Noto Serif SC', 'Times New Roman', Georgia, serif;
+    --font-sans: 'Inter', 'Helvetica Neue', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: #0b0b0c;
+    color: #eae6df;
+    scroll-behavior: auto;
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar {
+    display: none;
+  }
+
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+
+  .lenis.lenis-smooth {
+    scroll-behavior: auto !important;
+  }
+
+  .lenis.lenis-smooth [data-lenis-prevent] {
+    overscroll-behavior: contain;
+  }
+
+  .lenis.lenis-stopped {
+    overflow: hidden;
+  }
+}
+
+.font-serif-display {
+  font-family: var(--font-serif);
+}
+
+.font-sans-ui {
+  font-family: var(--font-sans);
+}
+
+/* Ultra-clean minimalist range input */
+input[type='range'].luxury-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range'].luxury-slider::-webkit-slider-runnable-track {
+  height: 1px;
+  background: currentColor;
+  opacity: 0.28;
+  transition: opacity 0.3s ease;
+}
+
+input[type='range'].luxury-slider:hover::-webkit-slider-runnable-track {
+  opacity: 0.65;
+}
+
+input[type='range'].luxury-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 7px;
+  width: 7px;
+  border-radius: 9999px;
+  background: currentColor;
+  margin-top: -3px;
+  transition: transform 0.2s ease;
+}
+
+input[type='range'].luxury-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.4);
+}
+
+@keyframes pulse-slow {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scaleY(0.35);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.eq-bar-1 {
+  animation: pulse-slow 1.1s ease-in-out infinite;
+}
+.eq-bar-2 {
+  animation: pulse-slow 0.85s ease-in-out 0.2s infinite;
+}
+.eq-bar-3 {
+  animation: pulse-slow 1.25s ease-in-out 0.4s infinite;
+}
+.eq-bar-4 {
+  animation: pulse-slow 0.95s ease-in-out 0.15s infinite;
+}
