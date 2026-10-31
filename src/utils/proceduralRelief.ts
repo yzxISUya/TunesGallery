@@ -34,6 +34,11 @@ function fbm(x: number, y: number, octaves = 4): number {
   return value;
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.min(1.0, Math.max(0.0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3.0 - 2.0 * t);
+}
+
 export interface ReliefMaps {
   portraitNormalMap: THREE.DataTexture;
   wallNormalMap: THREE.DataTexture;
@@ -46,19 +51,21 @@ export interface ReliefMaps {
 const reliefCache = new Map<string, Promise<ReliefMaps>>();
 
 /**
- * Generates separate Wall Stone Maps and Portrait Relief Maps for any studio portrait
- * (supports both pure-black backgrounds like Eason Chan and studio-grey backgrounds like Kay Tse).
+ * Generates separate Wall Stone Maps and Portrait Relief Maps for any studio portrait.
+ * Automatically normalizes grey/vignetted studio backdrops (like Kay Tse) onto a pure-black (0.0)
+ * reference field so the background is 100% flat stone wall with zero rectangular frame artifacts.
  */
 export function generatePortraitReliefMaps(
   imageUrl = '/images/eason-portrait.jpg',
   width = 1200,
   height = 800
 ): Promise<ReliefMaps> {
-  const cached = reliefCache.get(imageUrl);
+  const cacheKey = `${imageUrl}|v3-seamless-wall`;
+  const cached = reliefCache.get(cacheKey);
   if (cached) return cached;
 
   const promise = buildPortraitReliefMaps(imageUrl, width, height);
-  reliefCache.set(imageUrl, promise);
+  reliefCache.set(cacheKey, promise);
   return promise;
 }
 
@@ -75,47 +82,141 @@ async function buildPortraitReliefMaps(
     el.src = imageUrl;
   });
 
-  const padX = width * 0.08;
-  const padY = height * 0.06;
+  const padX = Math.round(width * 0.08);
+  const padY = Math.round(height * 0.06);
   const drawW = width - padX * 2;
-  const drawH = height - padY * 1.5;
+  const drawH = Math.round(height - padY * 1.5);
 
-  // Sample original image to detect studio background color (top-left & top-right corners)
-  const rawCanvas = document.createElement('canvas');
-  rawCanvas.width = width;
-  rawCanvas.height = height;
-  const rawCtx = rawCanvas.getContext('2d')!;
-  rawCtx.drawImage(img, 0, 0, width, height);
-  const samplePixels = rawCtx.getImageData(0, 0, width, height).data;
+  // Step 0: Draw source portrait into a working canvas of size (width x height) with black padding
+  const workCanvas = document.createElement('canvas');
+  workCanvas.width = width;
+  workCanvas.height = height;
+  const workCtx = workCanvas.getContext('2d')!;
+  workCtx.fillStyle = '#000000';
+  workCtx.fillRect(0, 0, width, height);
+  workCtx.drawImage(img, padX, padY, drawW, drawH);
 
-  let bgR = 0;
-  let bgG = 0;
-  let bgB = 0;
-  let sampleCount = 0;
-  for (let sy = 4; sy < 28; sy += 4) {
-    for (const sx of [8, 20, width - 20, width - 8]) {
-      const sIdx = (sy * width + sx) * 4;
-      bgR += samplePixels[sIdx];
-      bgG += samplePixels[sIdx + 1];
-      bgB += samplePixels[sIdx + 2];
-      sampleCount++;
+  const workImgData = workCtx.getImageData(0, 0, width, height);
+  const wData = workImgData.data;
+
+  // Measure corner background Inside the drawn image region to check if it has a non-black studio backdrop
+  let cornerSum = 0;
+  let cornerCount = 0;
+  for (let sy = padY + 6; sy < padY + 30; sy += 4) {
+    for (const sx of [padX + 10, padX + 24, padX + drawW - 24, padX + drawW - 10]) {
+      const idx = (sy * width + sx) * 4;
+      cornerSum += (wData[idx] + wData[idx + 1] + wData[idx + 2]) / 3;
+      cornerCount++;
     }
   }
-  bgR /= sampleCount;
-  bgG /= sampleCount;
-  bgB /= sampleCount;
-  const bgFillStyle = `rgb(${Math.round(bgR)}, ${Math.round(bgG)}, ${Math.round(bgB)})`;
-  const isLightBackdrop = (bgR + bgG + bgB) / 3 > 50;
+  const avgCornerLum = cornerSum / Math.max(1, cornerCount);
+  const isGreyBackdrop = avgCornerLum > 35;
 
-  // 1. Fine-scale canvas
+  // If the portrait has a grey/lit studio backdrop (like Kay Tse), mat out the row-vignetted backdrop
+  // to pure black (0, 0, 0) BEFORE any blur passes so there is ZERO rectangular frame!
+  if (isGreyBackdrop) {
+    const leftBgR = new Float32Array(height);
+    const leftBgG = new Float32Array(height);
+    const leftBgB = new Float32Array(height);
+    const rightBgR = new Float32Array(height);
+    const rightBgG = new Float32Array(height);
+    const rightBgB = new Float32Array(height);
+
+    // Sample left and right backdrop strips for each row y inside the drawn image
+    for (let y = padY; y < padY + drawH; y++) {
+      let lR = 0, lG = 0, lB = 0, lCnt = 0;
+      let rR = 0, rG = 0, rB = 0, rCnt = 0;
+      for (let dx = 6; dx <= 34; dx += 4) {
+        const lx = padX + dx;
+        const rx = padX + drawW - 1 - dx;
+        const lIdx = (y * width + lx) * 4;
+        const rIdx = (y * width + rx) * 4;
+        lR += wData[lIdx];
+        lG += wData[lIdx + 1];
+        lB += wData[lIdx + 2];
+        lCnt++;
+        rR += wData[rIdx];
+        rG += wData[rIdx + 1];
+        rB += wData[rIdx + 2];
+        rCnt++;
+      }
+      leftBgR[y] = lR / lCnt;
+      leftBgG[y] = lG / lCnt;
+      leftBgB[y] = lB / lCnt;
+      rightBgR[y] = rR / rCnt;
+      rightBgG[y] = rG / rCnt;
+      rightBgB[y] = rB / rCnt;
+    }
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = (y * width + x) * 4;
+        if (x < padX || x >= padX + drawW || y < padY || y >= padY + drawH) {
+          wData[idx] = 0;
+          wData[idx + 1] = 0;
+          wData[idx + 2] = 0;
+          wData[idx + 3] = 255;
+          continue;
+        }
+
+        const r = wData[idx];
+        const g = wData[idx + 1];
+        const b = wData[idx + 2];
+
+        // Horizontally interpolate the exact studio backdrop color at (x, y) to cancel studio vignette!
+        const tX = (x - padX) / Math.max(1, drawW - 1);
+        const bgR = leftBgR[y] * (1.0 - tX) + rightBgR[y] * tX;
+        const bgG = leftBgG[y] * (1.0 - tX) + rightBgG[y] * tX;
+        const bgB = leftBgB[y] * (1.0 - tX) + rightBgB[y] * tX;
+
+        const dr = r - bgR;
+        const dg = g - bgG;
+        const db = b - bgB;
+        const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+        const warmness = Math.max(0, r - b);
+
+        // Foreground confidence: captures warm chestnut hair, warm skin, jeweled necklace, and bright white gown
+        // while rejecting the neutral-grey vignette backdrop (where colorDist < 8 and chroma < 5)
+        const fgSignal = colorDist + chroma * 0.95 + warmness * 0.55;
+        const alpha = smoothstep(11.0, 28.0, fgSignal);
+
+        // Softly feather the left, right, and top margins of the drawn rect just in case
+        const edgeDistX = Math.min(x - padX, padX + drawW - 1 - x);
+        const edgeDistY = y - padY;
+        const borderFeather =
+          smoothstep(0, 36, edgeDistX) * smoothstep(0, 28, edgeDistY);
+
+        const finalAlpha = alpha * borderFeather;
+
+        // Convert subject luminance so dark chestnut hair still has positive 3D volume above the 0.0 wall,
+        // and compress bright white dress slightly so Kay's face remains the sculptural centerpiece
+        const rawLum = r * 0.38 + g * 0.48 + b * 0.14;
+        // Lift dark hair (rawLum ~ 30..90) to (48..115), keep face (130..220) rich, softly compress white dress (>210)
+        const compressedLum =
+          rawLum > 195
+            ? 195 + (rawLum - 195) * 0.45
+            : 36 + rawLum * 0.81;
+
+        const outVal = Math.round(compressedLum * finalAlpha);
+        wData[idx] = outVal;
+        wData[idx + 1] = outVal;
+        wData[idx + 2] = outVal;
+        wData[idx + 3] = 255;
+      }
+    }
+    workCtx.putImageData(workImgData, 0, 0);
+  }
+
+  // 1. Fine-scale canvas (background is now guaranteed #000000 for ALL artists!)
   const fineCanvas = document.createElement('canvas');
   fineCanvas.width = width;
   fineCanvas.height = height;
   const fineCtx = fineCanvas.getContext('2d')!;
-  fineCtx.fillStyle = bgFillStyle;
+  fineCtx.fillStyle = '#000000';
   fineCtx.fillRect(0, 0, width, height);
   fineCtx.filter = 'blur(1.6px)';
-  fineCtx.drawImage(img, padX, padY, drawW, drawH);
+  fineCtx.drawImage(workCanvas, 0, 0);
   const finePixels = fineCtx.getImageData(0, 0, width, height).data;
 
   // 2. Mid-scale canvas
@@ -123,40 +224,26 @@ async function buildPortraitReliefMaps(
   midCanvas.width = width;
   midCanvas.height = height;
   const midCtx = midCanvas.getContext('2d')!;
-  midCtx.fillStyle = bgFillStyle;
+  midCtx.fillStyle = '#000000';
   midCtx.fillRect(0, 0, width, height);
   midCtx.filter = 'blur(11px)';
-  midCtx.drawImage(img, padX, padY, drawW, drawH);
+  midCtx.drawImage(workCanvas, 0, 0);
   const midPixels = midCtx.getImageData(0, 0, width, height).data;
 
-  // 3. Macro silhouette cushion canvas (universal background matting via chroma + color distance)
+  // 3. Macro silhouette cushion canvas (against pure #000000 background)
   const maskCanvas = document.createElement('canvas');
   maskCanvas.width = width;
   maskCanvas.height = height;
   const maskCtx = maskCanvas.getContext('2d')!;
-  maskCtx.fillStyle = bgFillStyle;
+  maskCtx.fillStyle = '#000000';
   maskCtx.fillRect(0, 0, width, height);
-  maskCtx.drawImage(img, padX, padY, drawW, drawH);
+  maskCtx.drawImage(workCanvas, 0, 0);
   const maskImgData = maskCtx.getImageData(0, 0, width, height);
   const mData = maskImgData.data;
 
   for (let i = 0; i < mData.length; i += 4) {
-    const r = mData[i];
-    const g = mData[i + 1];
-    const b = mData[i + 2];
-
-    // Euclidean distance from sampled studio backdrop + chroma saturation boost (captures brown/black hair on grey backdrop!)
-    const dr = r - bgR;
-    const dg = g - bgG;
-    const db = b - bgB;
-    const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
-    const saturation = Math.max(r, g, b) - Math.min(r, g, b);
-
-    const metric = isLightBackdrop ? colorDist + saturation * 0.85 : Math.max(r, g, b);
-    const threshold = isLightBackdrop ? 13.0 : 11.0;
-    const scale = isLightBackdrop ? 8.0 : 9.5;
-
-    const fg = Math.min(255, Math.max(0, (metric - threshold) * scale));
+    const val = Math.max(mData[i], mData[i + 1], mData[i + 2]);
+    const fg = Math.min(255, Math.max(0, (val - 10) * 9.5));
     mData[i] = fg;
     mData[i + 1] = fg;
     mData[i + 2] = fg;
@@ -200,9 +287,7 @@ async function buildPortraitReliefMaps(
       const fgMask = softMaskPixels[pIdx] / 255.0;
 
       const rawDetail = lFine - lMid;
-      // Compress bright white dress highlights slightly on light-backdrop portraits so face & dress stay balanced
-      const toneExponent = isLightBackdrop ? 0.72 : 0.64;
-      const liftedMid = Math.pow(Math.max(0.0, lMid), toneExponent);
+      const liftedMid = Math.pow(Math.max(0.0, lMid), 0.64);
 
       const darkRegionWeight = 1.0 - Math.min(1.0, lMid * 2.0);
       const sculpturalDetail =
