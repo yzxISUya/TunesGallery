@@ -68,14 +68,16 @@
 ## 3. 核心组件排版与视觉布局
 
 ### 3.1 顶部导航栏（`src/components/Navbar.tsx`）
-* **左上角品牌标语**：罗马数字与艺术家名牌（如 `NOCTURNE ARCHIVE · EASON CHAN`），附带当前曲目数指示；
+* **左上角品牌标语与个性签名**：
+  - 核心标识由几何盾徽升级为**艺术家个性手书签名（`SignatureIcon` / `CrestIcon`）**，采用贝塞尔平滑双网格拓扑矢量化（`viewBox="0 0 790 376"`），完美继承 `fill="currentColor"`；
+  - 罗马数字与艺术家名牌（如 `NOCTURNE ARCHIVE · EASON CHAN`），附带当前曲目数指示；
 * **中上方横向歌手切换器（Artist Switcher Tabs）**：
   - 极简药丸形横向选项卡，集成平滑胶囊指示灯；
   - 切换时携带滑动方向参数（`slideDirection: -1 | 1`），联动底层 WebGL 石板做横向滑入/滑出；
 * **右上角双控制矩阵**：
   - **环境脉冲开关（Pulse Toggle）**：控制后台是否随机激发低频自主微光脉冲；
   - **材质主题开关（Theme Toggle）**：一键平滑过渡于黑曜石大理石与白石膏之间；
-  - **曲目索引按钮（Index Trigger）**：展开全屏古典目录。
+  - **曲目索引按钮（Index Trigger）**：附带精巧微缩签名标徽，展开全屏古典目录。
 
 ### 3.2 画廊曲目流（`src/components/TrackList.tsx`）
 采用 **12 列响应式非对称网格（12-Column Asymmetric Grid）**，支持三种交错版式模板轮替：
@@ -193,6 +195,9 @@
 | **金缮裂纹高光色** | `src/components/BasReliefCanvas.tsx` (L208) | `vec3(0.82, 0.64, 0.38)` | GLSL vec3 | 鼠标照在黑色大理石裂纹上激发的古典真金微光色相 |
 | **Index 白石膏蒙版色** | `src/components/Navbar.tsx` (L304) | `bg-[#eae8e3]/92` | Tailwind 类名 | 白石膏模式下全屏 Index 抽屉的亚克力半透明底色 |
 | **Index 暗曜大理石蒙版色** | `src/components/Navbar.tsx` (L305) | `bg-[#070708]/82` | Tailwind 类名 | 暗曜模式下全屏 Index 抽屉的亚克力半透明底色 |
+| **首屏个性签名尺寸** | `src/App.tsx` (L337) | `h-6 sm:h-7 w-auto` | Tailwind 尺寸 | 首屏品牌标语旁的艺术签名高度与宽度比例 |
+| **页脚个性签名尺寸** | `src/App.tsx` (L401) | `h-4.5 w-auto` | Tailwind 尺寸 | 底部落款处的签名缩微尺寸与透明度 |
+| **Index 按钮签名徽标尺寸** | `src/components/Navbar.tsx` (L294) | `h-3.5 w-auto` | Tailwind 尺寸 | 右上角 Index 唤起按钮旁的个性手写标徽 |
 
 ---
 

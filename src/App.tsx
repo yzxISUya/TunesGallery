@@ -334,7 +334,7 @@ export function App() {
               className="md:col-start-1 md:col-span-4 flex items-center gap-5 will-change-transform"
               style={getSlideStyle(0, 32)}
             >
-              <CrestIcon className="w-4 h-5 shrink-0" />
+              <CrestIcon className="h-7 sm:h-12 w-auto shrink-0" />
               <span className="font-serif-display text-xs md:text-[13px] tracking-[0.28em] uppercase">
                 {activeArtist.shortBrand}
               </span>
@@ -398,7 +398,7 @@ export function App() {
         <footer className="w-full px-8 md:px-16 lg:px-24 pb-36 pt-20">
           <div className="max-w-[1380px] mx-auto border-t border-current/10 pt-12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div className="flex items-center gap-4">
-              <CrestIcon className="w-3.5 h-4 opacity-70" />
+              <CrestIcon className="h-8 w-auto opacity-75 shrink-0" />
               <span className="font-serif-display tracking-[0.22em] uppercase">
                 IMMERSIVE SONIC ARCHIVE · {activeArtist.englishName}
               </span>
