@@ -1,8 +1,4 @@
-# NOCTURNE ARCHIVE — Eason Chan 3D Bas-Relief Music Gallery
-
-一个致敬法国创意工作室 [Immersive Garden](https://immersive-g.com/) 视觉美学的个人 3D 浮雕音乐典藏馆。
-
-## 核心特性
+## 核心
 
 - **3D 人像浅浮雕动态揭示（Portrait Bas-Relief Reveal）**：
   - 基于 Three.js + React Three Fiber + 自定义 GLSL Shader 构建。
@@ -14,30 +10,38 @@
 - **无框沉浸式音频播放控制**：
   - 原生 HTML5 Audio 驱动，常驻底部极简无框播放条。
 
-## 目录结构
+## 目录
 
 ```text
 ├── public/
 │   ├── audio/                  # 本地收藏的 MP3 音频文件
-│   └── images/
-│       └── eason-portrait.jpg  # 用于生成 3D 浮雕背景的人像原图
+│   ├── images/                 # 人像摄影原图
+│   └── relief/                 # 离线预烘焙的 16-bit 浅浮雕与高精法线贴图
+│       ├── eason/              # height_rg16.png, normal.png, cavity.png
+│       ├── kaytse/
+│       └── aga/
+├── scripts/                    # 离线 3D 浮雕资产构建工具链 (AI 法线 + 算法刻痕 + 泊松积分)
+│   ├── build_artist_relief.ps1 # 一键拉取推理 + 烘焙生产贴图入口
+│   ├── bake_artist.py          # 核心梯度域泊松烘焙器 (零新依赖)
+│   ├── relief_lib.py           # 浮雕数学与图像处理库
+│   └── fetch_models.ps1        # Hugging Face ZeroGPU API 客户端
 ├── src/
 │   ├── components/
-│   │   ├── BasReliefCanvas.tsx # 全屏 WebGL 3D 浮雕与自定义 GLSL 光影 Shader
+│   │   ├── BasReliefCanvas.tsx # 全屏 WebGL 3D 浮雕与自定义 GLSL 光影 Shader (16-bit 实时解码)
 │   │   ├── Navbar.tsx          # 右上角极简导航、材质切换与全屏曲目目录索引
 │   │   ├── PlayerBar.tsx       # 底部无框沉浸式音乐播放控制栏
 │   │   └── TrackList.tsx       # 12 列不对称交错画廊曲目流
 │   ├── data/
-│   │   └── tracks.ts           # 曲目元数据、歌词摘录、个人乐评与画幅配置
+│   │   └── tracks.ts           # 曲目元数据、歌手档案、浮雕目录映射与乐评
 │   ├── utils/
-│   │   └── proceduralRelief.ts # 多尺度人像转 3D 浮雕高度图/法线图/裂纹图生成算法
+│   │   └── proceduralRelief.ts # 异步纹理预加载与共享石墙法线单例
 │   ├── App.tsx                 # 主页面结构、Lenis 平滑滚动与音频状态管理
 │   ├── index.css               # 全局排版与极简滑轨样式
 │   └── main.tsx                # 应用入口
 └── package.json
 ```
 
-## 本地开发与构建
+## 构建
 
 ```bash
 # 安装依赖
