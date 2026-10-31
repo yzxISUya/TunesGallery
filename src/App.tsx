@@ -8,6 +8,8 @@ import { PlayerBar } from './components/PlayerBar';
 
 export function App() {
   const [activeArtist, setActiveArtist] = useState<ArtistProfile>(artists[0]);
+  const [slideDirection, setSlideDirection] = useState<-1 | 1>(1);
+  const [isEntering, setIsEntering] = useState<boolean>(false);
   const [currentTrack, setCurrentTrack] = useState<Track>(artists[0].tracks[0]);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
@@ -22,6 +24,7 @@ export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
   const cursorLabelRef = useRef<HTMLDivElement | null>(null);
+  const rafIdsRef = useRef<number[]>([]);
 
   // Initialize Lenis smooth scrolling
   useEffect(() => {
@@ -82,32 +85,69 @@ export function App() {
     audio.volume = isMuted ? 0 : volume;
   }, [volume, isMuted]);
 
-  const handleSelectArtist = useCallback(
-    (artistId: string) => {
-      const targetArtist = artists.find((a) => a.id === artistId);
-      if (!targetArtist || targetArtist.id === activeArtist.id) return;
+  // Single-Pass Choreographed Horizontal Artist Transition (zero double-trigger)
+  const triggerArtistTransition = useCallback(
+    (targetArtist: ArtistProfile, dir: -1 | 1) => {
+      rafIdsRef.current.forEach((id) => cancelAnimationFrame(id));
+      rafIdsRef.current = [];
 
+      // Update direction, artist, and initial slide-in offset atomically in the same render!
+      setSlideDirection(dir);
       setActiveArtist(targetArtist);
       setCurrentTrack(targetArtist.tracks[0]);
       setCurrentTime(0);
+      setIsEntering(true);
 
-      // Smoothly scroll back to top so the user immediately sees the new artist's 3D portrait relief
-      if (lenisRef.current) {
-        lenisRef.current.scrollTo(0, { duration: 1.1 });
+      if (lenisRef.current && window.scrollY > 40) {
+        lenisRef.current.scrollTo(0, { duration: 1.0 });
       }
+
+      // Double-rAF ensures the browser commits the starting offset before gliding to 0
+      const r1 = requestAnimationFrame(() => {
+        const r2 = requestAnimationFrame(() => {
+          setIsEntering(false);
+        });
+        rafIdsRef.current.push(r2);
+      });
+      rafIdsRef.current.push(r1);
     },
-    [activeArtist.id]
+    []
+  );
+
+  const handleSelectArtist = useCallback(
+    (artistId: string) => {
+      const targetIdx = artists.findIndex((a) => a.id === artistId);
+      const currentIdx = artists.findIndex((a) => a.id === activeArtist.id);
+      if (targetIdx < 0 || targetIdx === currentIdx) return;
+
+      const dir: -1 | 1 = targetIdx > currentIdx ? 1 : -1;
+      triggerArtistTransition(artists[targetIdx], dir);
+    },
+    [activeArtist.id, triggerArtistTransition]
   );
 
   const handleCycleArtist = useCallback(
     (direction: -1 | 1) => {
       const currentIndex = artists.findIndex((a) => a.id === activeArtist.id);
       const nextIndex = (currentIndex + direction + artists.length) % artists.length;
-      const nextArtist = artists[nextIndex];
-      handleSelectArtist(nextArtist.id);
+      triggerArtistTransition(artists[nextIndex], direction);
     },
-    [activeArtist.id, handleSelectArtist]
+    [activeArtist.id, triggerArtistTransition]
   );
+
+  // Keyboard Left/Right arrow support for horizontal artist switching
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'ArrowLeft') {
+        handleCycleArtist(-1);
+      } else if (e.key === 'ArrowRight') {
+        handleCycleArtist(1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleCycleArtist]);
 
   const handleTogglePlay = useCallback(() => {
     const audio = audioRef.current;
@@ -191,6 +231,24 @@ export function App() {
   const primaryText = isLight ? 'text-[#141414]' : 'text-[#f2efe9]';
   const mutedText = isLight ? 'text-[#141414]/50' : 'text-[#eae6df]/50';
 
+  // Compute single-pass GPU-accelerated horizontal slide transform for staggered DOM elements
+  const getSlideStyle = (staggerMs = 0, distancePx = 42): React.CSSProperties => {
+    if (isEntering) {
+      return {
+        opacity: 0,
+        transform: `translate3d(${slideDirection * distancePx}px, 0, 0)`,
+        filter: 'blur(4px)',
+        transition: 'none',
+      };
+    }
+    return {
+      opacity: 1,
+      transform: 'translate3d(0, 0, 0)',
+      filter: 'blur(0px)',
+      transition: `opacity 680ms cubic-bezier(0.16, 1, 0.3, 1) ${staggerMs}ms, transform 720ms cubic-bezier(0.16, 1, 0.3, 1) ${staggerMs}ms, filter 520ms ease ${staggerMs}ms`,
+    };
+  };
+
   return (
     <div className={`relative min-h-screen transition-colors duration-700 ${primaryText}`}>
       {/* Native HTML5 Audio Engine */}
@@ -202,9 +260,10 @@ export function App() {
         onEnded={handleNext}
       />
 
-      {/* Fullscreen 3D Bas-Relief Interactive Canvas (switches dynamically between Eason & Kay Tse) */}
+      {/* Fullscreen 3D Bas-Relief Interactive Canvas (GPU Horizontal Slide & Sculptural Wave Morph) */}
       <BasReliefCanvas
         portraitUrl={activeArtist.portraitUrl}
+        slideDirection={slideDirection}
         hotspots={activeArtist.hotspots}
         isPlaying={isPlaying}
         activeMotif={currentTrack.reliefMotif}
@@ -231,10 +290,11 @@ export function App() {
         </span>
       </div>
 
-      {/* Top Horizontal Artist Switcher & Minimalist Studio Controls */}
+      {/* Top Architectural Horizontal Artist Switcher & Minimalist Studio Controls */}
       <Navbar
         artists={artists}
         activeArtist={activeArtist}
+        isTransitioning={isEntering}
         tracks={activeArtist.tracks}
         currentTrack={currentTrack}
         isPlaying={isPlaying}
@@ -252,7 +312,7 @@ export function App() {
       />
 
       {/* Main Scrollytelling Content */}
-      <main className="relative z-10">
+      <main className="relative z-10 overflow-x-hidden">
         {/* 1. INTRO BASELINE SCREEN (100% Faithful to immersive-g.com Hero Baseline) */}
         <section
           onClick={handleTogglePlay}
@@ -260,7 +320,10 @@ export function App() {
         >
           <div className="w-full max-w-[1440px] mx-auto grid grid-cols-1 md:grid-cols-12 items-baseline gap-y-6">
             {/* Col 1-4: Crest + Spaced Serif Brand Name */}
-            <div className="md:col-start-1 md:col-span-4 flex items-center gap-5">
+            <div
+              className="md:col-start-1 md:col-span-4 flex items-center gap-5 will-change-transform"
+              style={getSlideStyle(0, 32)}
+            >
               <CrestIcon className="w-4 h-5 shrink-0" />
               <span className="font-serif-display text-xs md:text-[13px] tracking-[0.28em] uppercase">
                 {activeArtist.shortBrand}
@@ -268,14 +331,20 @@ export function App() {
             </div>
 
             {/* Col 5-9: Center Classical Serif Baseline */}
-            <div className="md:col-start-5 md:col-span-5">
+            <div
+              className="md:col-start-5 md:col-span-5 will-change-transform"
+              style={getSlideStyle(55, 44)}
+            >
               <p className="font-serif-display text-2xl sm:text-3xl md:text-[2.1rem] font-normal tracking-[-0.01em] leading-snug">
                 {activeArtist.baselineSubtitle}
               </p>
             </div>
 
             {/* Col 10-12: Scroll down prompt */}
-            <div className="md:col-start-10 md:col-span-3 md:text-right">
+            <div
+              className="md:col-start-10 md:col-span-3 md:text-right will-change-transform"
+              style={getSlideStyle(105, 24)}
+            >
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -292,7 +361,10 @@ export function App() {
         {/* 2. SECOND SCREEN: LEFT-ALIGNED MONUMENTAL SERIF STATEMENT */}
         <section className="min-h-[75vh] w-full px-8 md:px-16 lg:px-24 flex items-center">
           <div className="w-full max-w-[1440px] mx-auto grid grid-cols-1 md:grid-cols-12">
-            <div className="md:col-start-2 md:col-span-6">
+            <div
+              className="md:col-start-2 md:col-span-6 will-change-transform"
+              style={getSlideStyle(90, 48)}
+            >
               <h1 className="font-serif-display text-4xl sm:text-5xl md:text-[3.5rem] font-normal leading-[1.15] tracking-[-0.015em]">
                 {activeArtist.heroStatement}
               </h1>
@@ -301,14 +373,16 @@ export function App() {
         </section>
 
         {/* 3. ASYMMETRIC CURATED TRACK GALLERY */}
-        <TrackList
-          artist={activeArtist}
-          tracks={activeArtist.tracks}
-          currentTrack={currentTrack}
-          isPlaying={isPlaying}
-          themeMode={themeMode}
-          onSelectTrack={handleSelectTrack}
-        />
+        <div className="will-change-transform" style={getSlideStyle(130, 40)}>
+          <TrackList
+            artist={activeArtist}
+            tracks={activeArtist.tracks}
+            currentTrack={currentTrack}
+            isPlaying={isPlaying}
+            themeMode={themeMode}
+            onSelectTrack={handleSelectTrack}
+          />
+        </div>
 
         {/* 4. MINIMALIST ARCHITECTURAL FOOTER */}
         <footer className="w-full px-8 md:px-16 lg:px-24 pb-36 pt-20">

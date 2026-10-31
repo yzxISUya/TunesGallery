@@ -2,11 +2,13 @@ import React, { useMemo, useRef, useEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { generatePortraitReliefMaps } from '../utils/proceduralRelief';
+import { artists } from '../data/tracks';
 
 export type ThemeMode = 'obsidian' | 'alabaster';
 
 interface BasReliefSceneProps {
   portraitUrl: string;
+  slideDirection: -1 | 1;
   hotspots: Array<[number, number]>;
   isPlaying: boolean;
   activeMotif: 'fuji' | 'clockwork' | 'silk' | 'eclipse' | 'echo';
@@ -17,17 +19,23 @@ interface BasReliefSceneProps {
 
 const VERTEX_SHADER = /* glsl */ `
   uniform sampler2D uHeightMap;
+  uniform sampler2D uPrevHeightMap;
   uniform sampler2D uTrailMap;
   uniform float uTime;
   uniform float uScroll;
   uniform float uIsPlaying;
   uniform float uPlaneAspect;
   uniform float uImageAspect;
+  uniform float uPrevImageAspect;
+  uniform float uArtistMix;
+  uniform float uSlideDir;
 
   varying vec2 vUv;
   varying vec2 vPortraitUv;
+  varying vec2 vPrevPortraitUv;
   varying vec3 vWorldPos;
   varying float vReveal;
+  varying float vWaveSweep;
 
   vec2 getContainUv(vec2 uv, float planeAspect, float imageAspect) {
     float scaleX = max(planeAspect / imageAspect, 1.0);
@@ -40,14 +48,38 @@ const VERTEX_SHADER = /* glsl */ `
 
   void main() {
     vUv = uv;
-    vPortraitUv = clamp(getContainUv(uv, uPlaneAspect, uImageAspect), 0.002, 0.998);
 
-    // Sample portrait height (0 on flat wall, >0 on artist figure)
-    float portraitHeight = texture2D(uHeightMap, vPortraitUv).r;
+    // Horizontal directional UV slide during artist transition (uArtistMix: 0.0 -> 1.0)
+    float invMix = 1.0 - uArtistMix;
+    // Smooth quintic ease for horizontal stone glide
+    float slideOut = uArtistMix * uArtistMix * (3.0 - 2.0 * uArtistMix);
+    float slideIn = invMix * invMix;
 
-    // Sample high-precision asymmetric reveal field (fast rise on approach, slow half-speed decay on leave + optional random pulse)
+    vec2 currUvShifted = vec2(uv.x + uSlideDir * slideIn * 0.16, uv.y);
+    vec2 prevUvShifted = vec2(uv.x - uSlideDir * slideOut * 0.16, uv.y);
+
+    vPortraitUv = clamp(getContainUv(currUvShifted, uPlaneAspect, uImageAspect), 0.002, 0.998);
+    vPrevPortraitUv = clamp(getContainUv(prevUvShifted, uPlaneAspect, uPrevImageAspect), 0.002, 0.998);
+
+    // Sample outgoing & incoming portrait heights
+    float currH = texture2D(uHeightMap, vPortraitUv).r;
+    float prevH = texture2D(uPrevHeightMap, vPrevPortraitUv).r;
+
+    // Outgoing relief sinks into the wall first; incoming relief rises as horizontal wave sweeps across
+    float prevWeight = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
+    float currWeight = smoothstep(0.18, 1.0, uArtistMix);
+    float portraitHeight = prevH * prevWeight + currH * currWeight;
+
+    // Horizontal sculptural wave crest that sweeps across the screen during artist switch
+    float waveCenter = uSlideDir > 0.0 ? (1.15 - uArtistMix * 1.3) : (-0.15 + uArtistMix * 1.3);
+    float waveDist = abs(uv.x - waveCenter);
+    float waveEnvelope = sin(uArtistMix * 3.14159265);
+    float waveBand = exp(-waveDist * waveDist * 22.0) * waveEnvelope;
+    vWaveSweep = waveBand;
+
+    // Sample high-precision asymmetric reveal field + horizontal transition wave
     float fieldVal = texture2D(uTrailMap, uv).r;
-    float revealMask = smoothstep(0.02, 0.72, fieldVal);
+    float revealMask = max(smoothstep(0.02, 0.72, fieldVal), waveBand * 0.85);
     vReveal = revealMask;
 
     // Outside revealMask, displacement is strictly 0.0 (flat wall!)
@@ -65,9 +97,12 @@ const VERTEX_SHADER = /* glsl */ `
 
 const FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uPortraitNormalMap;
+  uniform sampler2D uPrevPortraitNormalMap;
   uniform sampler2D uWallNormalMap;
   uniform sampler2D uHeightMap;
+  uniform sampler2D uPrevHeightMap;
   uniform sampler2D uVeinMap;
+  uniform sampler2D uPrevVeinMap;
   uniform sampler2D uTrailMap;
   uniform vec3 uLightPos;
   uniform vec3 uPulseLightPos;
@@ -77,25 +112,44 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uTheme; // 0.0 = Obsidian Dark Marble, 1.0 = Alabaster Plaster
   uniform float uIsPlaying;
   uniform float uPlaneAspect;
+  uniform float uArtistMix;
+  uniform float uSlideDir;
 
   varying vec2 vUv;
   varying vec2 vPortraitUv;
+  varying vec2 vPrevPortraitUv;
   varying vec3 vWorldPos;
   varying float vReveal;
+  varying float vWaveSweep;
 
   void main() {
-    // High-precision reveal mask from floating-point field
+    // High-precision reveal mask from floating-point field + horizontal transition wave
     float fieldVal = texture2D(uTrailMap, vUv).r;
-    float reveal = smoothstep(0.02, 0.70, fieldVal);
+    float reveal = max(smoothstep(0.02, 0.70, fieldVal), vWaveSweep * 0.82);
 
-    // Effective height is scaled by reveal (0 far from active zones!)
-    float rawHeight = texture2D(uHeightMap, vPortraitUv).r;
+    float prevWeight = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
+    float currWeight = smoothstep(0.18, 1.0, uArtistMix);
+
+    // Blend outgoing & incoming height and vein maps during horizontal slide
+    float currRawH = texture2D(uHeightMap, vPortraitUv).r;
+    float prevRawH = texture2D(uPrevHeightMap, vPrevPortraitUv).r;
+    float rawHeight = prevRawH * prevWeight + currRawH * currWeight;
     float height = rawHeight * reveal;
-    float vein = texture2D(uVeinMap, vPortraitUv).r;
+
+    float currVein = texture2D(uVeinMap, vPortraitUv).r;
+    float prevVein = texture2D(uPrevVeinMap, vPrevPortraitUv).r;
+    float vein = mix(prevVein, currVein, uArtistMix);
 
     // Blend between flat undisturbed stone wall normal (reveal=0) and sculpted portrait normal (reveal=1)
-    vec3 wallN = texture2D(uWallNormalMap, vPortraitUv).rgb * 2.0 - 1.0;
-    vec3 portraitN = texture2D(uPortraitNormalMap, vPortraitUv).rgb * 2.0 - 1.0;
+    vec3 wallN = texture2D(uWallNormalMap, vUv).rgb * 2.0 - 1.0;
+    vec3 currPortraitN = texture2D(uPortraitNormalMap, vPortraitUv).rgb * 2.0 - 1.0;
+    vec3 prevPortraitN = texture2D(uPrevPortraitNormalMap, vPrevPortraitUv).rgb * 2.0 - 1.0;
+    vec3 portraitN = normalize(mix(
+      mix(vec3(0.0, 0.0, 1.0), prevPortraitN, prevWeight),
+      currPortraitN,
+      currWeight
+    ));
+
     vec3 blendedN = mix(wallN, portraitN, reveal);
     vec3 normal = normalize(vec3(blendedN.xy * mix(0.8, 1.55, reveal), blendedN.z));
 
@@ -110,10 +164,10 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec3 pulseDir = normalize(pulseVec);
     float pulseFalloff = smoothstep(2.4, 0.2, pulseDist) * uPulseStrength;
 
-    // Torch falloff combines direct cursor proximity and lingering reveal glow so slow-fading relief stays softly lit while sinking!
+    // Torch falloff combines direct cursor proximity, lingering reveal glow, and horizontal transition wave
     float directTorch = smoothstep(2.15, 0.15, dist);
     float lingeringGlow = reveal * 0.68;
-    float torchFalloff = max(directTorch, max(lingeringGlow, pulseFalloff));
+    float torchFalloff = max(directTorch, max(lingeringGlow, max(pulseFalloff, vWaveSweep * 0.92)));
 
     // Soft Heightfield Self-Shadowing along active light direction
     vec2 lightDirUv = normalize(uMouseUv - vUv + vec2(0.0001));
@@ -122,7 +176,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     for (int i = 1; i <= 5; i++) {
       float fi = float(i);
       vec2 sampleUv = vPortraitUv + lightDirUv * (stepSize * fi);
-      float sampleH = texture2D(uHeightMap, sampleUv).r * reveal;
+      float sampleH = texture2D(uHeightMap, sampleUv).r * currWeight * reveal;
       float heightDiff = sampleH - height - (fi * 0.012);
       if (heightDiff > 0.0) {
         shadow += heightDiff * (1.1 / fi);
@@ -154,8 +208,8 @@ const FRAGMENT_SHADER = /* glsl */ `
     darkLit += sculptedStone * (keyDiff * 0.58 + (diff + pulseDiff * 0.7) * 0.82) * reveal * (0.42 + 0.58 * torchFalloff);
     darkLit += vec3(0.45, 0.40, 0.34) * spec * reveal * torchFalloff * (0.4 + edgeSlope * 0.6);
 
-    // Subtle golden kintsugi crack glow under cursor or active random swell
-    float crackMask = pow(vein, 2.8) * max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7) * reveal;
+    // Subtle golden kintsugi crack glow under cursor, active random swell, or horizontal transition wave
+    float crackMask = pow(vein, 2.8) * max(max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7), vWaveSweep * 0.9) * reveal;
     vec3 crackGlow = vec3(0.82, 0.64, 0.38) * crackMask * (0.65 + uIsPlaying * 0.35);
 
     vec3 finalDark = clamp(darkLit + crackGlow, 0.02, 0.46);
@@ -197,6 +251,7 @@ interface AutonomousPulse {
 
 function SculpturalBasRelief({
   portraitUrl,
+  slideDirection,
   hotspots,
   isPlaying,
   scrollProgress,
@@ -207,13 +262,19 @@ function SculpturalBasRelief({
   const shaderMatRef = useRef<THREE.ShaderMaterial>(null);
   const { viewport } = useThree();
 
+  // Preload all artists' relief textures in background on mount for 0ms horizontal switching
+  useEffect(() => {
+    artists.forEach((artist) => {
+      generatePortraitReliefMaps(artist.portraitUrl, 1200, 800).catch(() => {});
+    });
+  }, []);
+
   // High-precision floating-point reveal grid (128x128) for exact asymmetric Attack (fast rise) vs Decay (half-speed slow fade)
   const GRID_SIZE = 128;
   const { revealFloatGrid, revealBytes, trailTexture } = useMemo(() => {
     const floatGrid = new Float32Array(GRID_SIZE * GRID_SIZE);
     const bytes = new Uint8Array(GRID_SIZE * GRID_SIZE * 4);
 
-    // Subtle initial focal reveal on portrait's primary focal point when page first loads
     for (let y = 0; y < GRID_SIZE; y++) {
       const v = y / (GRID_SIZE - 1);
       for (let x = 0; x < GRID_SIZE; x++) {
@@ -241,19 +302,28 @@ function SculpturalBasRelief({
     return { revealFloatGrid: floatGrid, revealBytes: bytes, trailTexture: tex };
   }, []);
 
-  // Low-frequency autonomous pulses state
   const pulsesRef = useRef<AutonomousPulse[]>([]);
   const nextPulseTimerRef = useRef<number>(1.2);
   const lastHotspotIdxRef = useRef<number>(-1);
+  const transitionProgressRef = useRef<number>(1.0);
+  const activePortraitUrlRef = useRef<string>('');
+  const slideDirectionRef = useRef<-1 | 1>(slideDirection);
+  const hotspotsRef = useRef<Array<[number, number]>>(hotspots);
+
+  slideDirectionRef.current = slideDirection;
+  hotspotsRef.current = hotspots;
 
   const placeholder = useMemo(() => createPlaceholderTexture(), []);
 
   const uniforms = useMemo(
     () => ({
       uPortraitNormalMap: { value: placeholder },
+      uPrevPortraitNormalMap: { value: placeholder },
       uWallNormalMap: { value: placeholder },
       uHeightMap: { value: placeholder },
+      uPrevHeightMap: { value: placeholder },
       uVeinMap: { value: placeholder },
+      uPrevVeinMap: { value: placeholder },
       uTrailMap: { value: trailTexture },
       uLightPos: { value: new THREE.Vector3(0, 0.2, 1.15) },
       uPulseLightPos: { value: new THREE.Vector3(0, 0, 1.25) },
@@ -265,42 +335,77 @@ function SculpturalBasRelief({
       uIsPlaying: { value: 0.0 },
       uPlaneAspect: { value: 1.5 },
       uImageAspect: { value: 1.5 },
+      uPrevImageAspect: { value: 1.5 },
+      uArtistMix: { value: 1.0 },
+      uSlideDir: { value: 1.0 },
     }),
     [placeholder, trailTexture]
   );
 
-  // Load and switch 3D portrait relief maps whenever portraitUrl changes
+  // Smoothly cross-slide & morph 3D portrait relief maps ONLY when portraitUrl actually changes
   useEffect(() => {
     let mounted = true;
     generatePortraitReliefMaps(portraitUrl, 1200, 800)
       .then((maps) => {
         if (!mounted || !shaderMatRef.current) return;
-        shaderMatRef.current.uniforms.uPortraitNormalMap.value = maps.portraitNormalMap;
-        shaderMatRef.current.uniforms.uWallNormalMap.value = maps.wallNormalMap;
-        shaderMatRef.current.uniforms.uHeightMap.value = maps.heightMap;
-        shaderMatRef.current.uniforms.uVeinMap.value = maps.veinMap;
-        shaderMatRef.current.uniforms.uImageAspect.value = maps.aspect;
+        // Guard against duplicate transitions for the same portraitUrl
+        if (activePortraitUrlRef.current === portraitUrl) return;
+
+        const u = shaderMatRef.current.uniforms;
+        const isFirstLoad = activePortraitUrlRef.current === '';
+        activePortraitUrlRef.current = portraitUrl;
+
+        if (isFirstLoad) {
+          u.uPortraitNormalMap.value = maps.portraitNormalMap;
+          u.uPrevPortraitNormalMap.value = maps.portraitNormalMap;
+          u.uWallNormalMap.value = maps.wallNormalMap;
+          u.uHeightMap.value = maps.heightMap;
+          u.uPrevHeightMap.value = maps.heightMap;
+          u.uVeinMap.value = maps.veinMap;
+          u.uPrevVeinMap.value = maps.veinMap;
+          u.uImageAspect.value = maps.aspect;
+          u.uPrevImageAspect.value = maps.aspect;
+          u.uArtistMix.value = 1.0;
+          transitionProgressRef.current = 1.0;
+        } else {
+          // Snapshot current portrait into Prev slot and trigger a single GPU A -> B slide transition
+          u.uPrevPortraitNormalMap.value = u.uPortraitNormalMap.value;
+          u.uPrevHeightMap.value = u.uHeightMap.value;
+          u.uPrevVeinMap.value = u.uVeinMap.value;
+          u.uPrevImageAspect.value = u.uImageAspect.value;
+
+          u.uPortraitNormalMap.value = maps.portraitNormalMap;
+          u.uWallNormalMap.value = maps.wallNormalMap;
+          u.uHeightMap.value = maps.heightMap;
+          u.uVeinMap.value = maps.veinMap;
+          u.uImageAspect.value = maps.aspect;
+          u.uSlideDir.value = slideDirectionRef.current;
+          u.uArtistMix.value = 0.0;
+          transitionProgressRef.current = 0.0;
+        }
+
         shaderMatRef.current.needsUpdate = true;
 
-        // Trigger a gentle welcoming reveal swell around the new artist's face and upper shoulder
-        const [focusX, focusY] = hotspots[0] ?? [0.5, 0.62];
-        const [secX, secY] = hotspots[1] ?? [0.5, 0.42];
+        // Trigger a welcoming sculptural reveal swell on the incoming artist's face and shoulders
+        const currentHotspots = hotspotsRef.current;
+        const [focusX, focusY] = currentHotspots[0] ?? [0.5, 0.62];
+        const [secX, secY] = currentHotspots[1] ?? [0.5, 0.42];
         pulsesRef.current = [
           {
             uvX: focusX,
             uvY: focusY,
-            age: 0.55,
-            duration: 4.5,
-            radius: 0.27,
-            intensity: 0.9,
+            age: 0.4,
+            duration: 4.6,
+            radius: 0.28,
+            intensity: 0.92,
           },
           {
             uvX: secX,
             uvY: secY,
-            age: 0.25,
-            duration: 4.2,
-            radius: 0.23,
-            intensity: 0.75,
+            age: 0.15,
+            duration: 4.3,
+            radius: 0.24,
+            intensity: 0.78,
           },
         ];
       })
@@ -308,7 +413,7 @@ function SculpturalBasRelief({
     return () => {
       mounted = false;
     };
-  }, [portraitUrl, hotspots]);
+  }, [portraitUrl]);
 
   const mouseTarget = useRef(new THREE.Vector2(0.0, 0.18));
   const smoothedMouse = useRef(new THREE.Vector2(0.0, 0.18));
@@ -337,6 +442,13 @@ function SculpturalBasRelief({
     const uvX = smoothedMouse.current.x * 0.5 + 0.5;
     const uvY = smoothedMouse.current.y * 0.5 + 0.5;
 
+    // Advance GPU Horizontal Artist Transition (duration ~ 1.1s with smooth ease-out)
+    if (transitionProgressRef.current < 1.0) {
+      transitionProgressRef.current = Math.min(1.0, transitionProgressRef.current + dt * 0.92);
+    }
+    const rawT = transitionProgressRef.current;
+    const easedArtistMix = 1.0 - Math.pow(1.0 - rawT, 3.2);
+
     // 1. Manage Low-Frequency Autonomous Random Pulses (when enabled)
     let dominantPulse: AutonomousPulse | null = null;
     let maxPulseEnv = 0;
@@ -355,17 +467,15 @@ function SculpturalBasRelief({
           uvX: hx + (Math.random() - 0.5) * 0.08,
           uvY: hy + (Math.random() - 0.5) * 0.08,
           age: 0,
-          duration: 4.2 + Math.random() * 1.8, // Slow, meditative 4.2s - 6.0s breathing cycle
+          duration: 4.2 + Math.random() * 1.8,
           radius: 0.22 + Math.random() * 0.06,
           intensity: 0.72 + Math.random() * 0.18,
         });
 
-        // Low-frequency interval before next autonomous swell (2.6s - 4.2s)
         nextPulseTimerRef.current = 2.6 + Math.random() * 1.6;
       }
     }
 
-    // Advance active autonomous pulses
     const activePulses: AutonomousPulse[] = [];
     for (const p of pulsesRef.current) {
       p.age += dt;
@@ -381,9 +491,7 @@ function SculpturalBasRelief({
     }
     pulsesRef.current = activePulses;
 
-    // 2. Update Asymmetric Reveal Field:
-    // - Fast Attack (rate = 14.0/s) when cursor approaches
-    // - Half-Speed Slow Decay (rate = 0.26/s -> takes ~3.8 seconds to gently subside) when cursor leaves
+    // 2. Update Asymmetric Reveal Field
     const attackRate = 14.0;
     const decayRate = 0.26;
     const cursorRadius = isPlaying ? 0.26 : 0.23;
@@ -394,7 +502,6 @@ function SculpturalBasRelief({
         const gu = x / (GRID_SIZE - 1);
         const idx = y * GRID_SIZE + x;
 
-        // Cursor target contribution at (gu, gv)
         const dx = (gu - uvX) * planeAspect;
         const dy = gv - uvY;
         const dist = Math.sqrt(dx * dx + dy * dy);
@@ -404,7 +511,6 @@ function SculpturalBasRelief({
           targetVal = t * t * (3.0 - 2.0 * t);
         }
 
-        // Autonomous pulse contribution (if any active)
         for (const p of activePulses) {
           const pdx = (gu - p.uvX) * planeAspect;
           const pdy = gv - p.uvY;
@@ -423,10 +529,8 @@ function SculpturalBasRelief({
         const currentVal = revealFloatGrid[idx];
         let nextVal: number;
         if (targetVal > currentVal) {
-          // Fast emergence when cursor approaches
           nextVal = currentVal + (targetVal - currentVal) * Math.min(1.0, attackRate * dt);
         } else {
-          // Slow, graceful half-speed recession when cursor leaves
           const linearDrop = decayRate * dt * 0.45;
           const expDrop = (currentVal - targetVal) * decayRate * dt * 0.85;
           nextVal = Math.max(targetVal, currentVal - (linearDrop + expDrop));
@@ -453,6 +557,7 @@ function SculpturalBasRelief({
       );
       u.uIsPlaying.value = THREE.MathUtils.lerp(u.uIsPlaying.value, isPlaying ? 1.0 : 0.0, dt * 4);
       u.uPlaneAspect.value = planeAspect;
+      u.uArtistMix.value = easedArtistMix;
 
       const worldX = smoothedMouse.current.x * viewport.width * 0.52;
       const worldY = smoothedMouse.current.y * viewport.height * 0.52;
@@ -474,10 +579,12 @@ function SculpturalBasRelief({
     }
 
     if (meshRef.current) {
+      // Subtle 3D Y-axis rotational bank when horizontally switching artists
+      const transitionBankY = Math.sin(rawT * Math.PI) * slideDirection * -0.045;
       const targetRotX = -smoothedMouse.current.y * 0.018;
-      const targetRotY = smoothedMouse.current.x * 0.022;
+      const targetRotY = smoothedMouse.current.x * 0.022 + transitionBankY;
       meshRef.current.rotation.x = THREE.MathUtils.lerp(meshRef.current.rotation.x, targetRotX, dt * 3);
-      meshRef.current.rotation.y = THREE.MathUtils.lerp(meshRef.current.rotation.y, targetRotY, dt * 3);
+      meshRef.current.rotation.y = THREE.MathUtils.lerp(meshRef.current.rotation.y, targetRotY, dt * 4.5);
 
       const targetY = scrollProgress * 0.28;
       meshRef.current.position.y = THREE.MathUtils.lerp(meshRef.current.position.y, targetY, dt * 4);
@@ -499,6 +606,7 @@ function SculpturalBasRelief({
 
 export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
   portraitUrl,
+  slideDirection,
   hotspots,
   isPlaying,
   activeMotif,
@@ -522,6 +630,7 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
       >
         <SculpturalBasRelief
           portraitUrl={portraitUrl}
+          slideDirection={slideDirection}
           hotspots={hotspots}
           isPlaying={isPlaying}
           activeMotif={activeMotif}

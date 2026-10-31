@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useRef, useState, useLayoutEffect, useEffect } from 'react';
 import { ArtistProfile, Track } from '../data/tracks';
 import { ThemeMode } from './BasReliefCanvas';
 
 interface NavbarProps {
   artists: ArtistProfile[];
   activeArtist: ArtistProfile;
+  isTransitioning: boolean;
   tracks: Track[];
   currentTrack: Track;
   isPlaying: boolean;
@@ -37,6 +38,7 @@ export const CrestIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h
 export const Navbar: React.FC<NavbarProps> = ({
   artists,
   activeArtist,
+  isTransitioning,
   tracks,
   currentTrack,
   isPlaying,
@@ -52,70 +54,201 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const isLight = themeMode === 'alabaster' && !isMenuOpen;
   const textColor = isLight ? 'text-[#161616]' : 'text-[#eae6df]';
-  const mutedColor = isLight ? 'text-[#161616]/50' : 'text-[#eae6df]/45';
-  const dividerColor = isLight ? 'bg-[#161616]/20' : 'bg-[#eae6df]/20';
+  const mutedColor = isLight ? 'text-[#161616]/45' : 'text-[#eae6df]/42';
+
+  const railRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [indicatorStyle, setIndicatorStyle] = useState<{ left: number; width: number }>({
+    left: 0,
+    width: 0,
+  });
+
+  const activeIdx = artists.findIndex((a) => a.id === activeArtist.id);
+
+  // Measure active artist tab for GPU-accelerated translate3d sliding indicator
+  const updateIndicator = () => {
+    const activeEl = itemRefs.current[activeArtist.id];
+    const railEl = railRef.current;
+    if (activeEl && railEl) {
+      setIndicatorStyle({
+        left: activeEl.offsetLeft,
+        width: activeEl.offsetWidth,
+      });
+    }
+  };
+
+  useLayoutEffect(() => {
+    updateIndicator();
+  }, [activeArtist.id]);
+
+  useEffect(() => {
+    window.addEventListener('resize', updateIndicator);
+    return () => window.removeEventListener('resize', updateIndicator);
+  }, [activeArtist.id]);
 
   return (
     <>
-      {/* Top Bar: Left/Center Horizontal Artist Switcher + Right Minimalist Studio Controls */}
+      {/* Top Bar: Left/Center Architectural Exhibition Rail + Right Minimalist Studio Controls */}
       <header
-        className={`fixed top-0 inset-x-0 z-50 px-6 md:px-12 py-7 flex items-center justify-between pointer-events-none transition-colors duration-500 ${textColor}`}
+        className={`fixed top-0 inset-x-0 z-50 px-6 md:px-12 py-6 flex items-center justify-between pointer-events-none transition-colors duration-500 ${textColor}`}
       >
-        {/* Top Horizontal Artist Switcher (横向切换歌手) */}
-        <div className="pointer-events-auto flex items-center gap-3 sm:gap-5">
+        {/* Top Architectural Horizontal Artist Switcher (兼具性能与美感的展厅级横向滑轨) */}
+        <div className="pointer-events-auto flex items-center gap-2.5 sm:gap-4">
+          {/* Left Magnetic Circular Arrow */}
           <button
             onClick={() => onCycleArtist(-1)}
-            className={`p-1.5 text-xs hover:opacity-100 transition-opacity cursor-pointer ${mutedColor}`}
-            title="上一位歌手 (Previous Artist)"
+            className={`group relative w-7 h-7 rounded-full border flex items-center justify-center transition-all duration-500 cursor-pointer ${
+              isLight
+                ? 'border-[#161616]/15 hover:border-[#161616]/60 hover:bg-[#161616]/5'
+                : 'border-[#eae6df]/15 hover:border-[#e5d3b3]/60 hover:bg-[#eae6df]/5'
+            }`}
+            title="上一位歌手 (←)"
             aria-label="Previous Artist"
           >
-            ‹
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              className="w-3 h-3 transition-transform duration-500 ease-out group-hover:-translate-x-0.5"
+            >
+              <path
+                d="M10 3.5L5.5 8L10 12.5"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
 
-          <div className="flex items-center gap-4 sm:gap-6">
+          {/* Horizontal Gallery Track with GPU translate3d Sliding Frame */}
+          <div
+            ref={railRef}
+            className={`relative flex items-center px-1.5 py-1 rounded-full border backdrop-blur-md transition-colors duration-500 ${
+              isLight
+                ? 'bg-[#dcdad5]/45 border-[#161616]/10'
+                : 'bg-[#0e0e10]/55 border-[#eae6df]/10 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.6)]'
+            }`}
+          >
+            {/* GPU-Composited Sliding Capsule & Golden Architectural Underline */}
+            <div
+              className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-full transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
+              style={{
+                width: `${indicatorStyle.width}px`,
+                transform: `translate3d(${indicatorStyle.left}px, 0, 0)`,
+              }}
+            >
+              {/* Soft inner pill highlight */}
+              <div
+                className={`w-full h-full rounded-full transition-colors duration-500 ${
+                  isLight
+                    ? 'bg-[#161616]/[0.07] border border-[#161616]/15'
+                    : 'bg-[#eae6df]/[0.07] border border-[#e5d3b3]/25 shadow-[inset_0_1px_8px_rgba(229,211,179,0.08)]'
+                }`}
+              />
+              {/* Luminous golden baseline bar */}
+              <span
+                className={`absolute -bottom-[1px] left-4 right-4 h-[1.5px] rounded-full transition-all duration-700 ${
+                  isLight
+                    ? 'bg-[#161616]/80'
+                    : 'bg-gradient-to-r from-transparent via-[#e5d3b3] to-transparent shadow-[0_0_10px_#e5d3b3]'
+                } ${isTransitioning ? 'scale-x-110 opacity-100' : 'scale-x-100 opacity-90'}`}
+              />
+            </div>
+
             {artists.map((artist, idx) => {
               const isSelected = artist.id === activeArtist.id;
               return (
                 <React.Fragment key={artist.id}>
                   <button
+                    ref={(el) => {
+                      itemRefs.current[artist.id] = el;
+                    }}
                     onClick={() => onSelectArtist(artist.id)}
-                    className={`group relative flex items-baseline gap-2 py-1 transition-all duration-500 cursor-pointer ${
-                      isSelected ? 'opacity-100' : `${mutedColor} hover:opacity-85`
+                    className={`group relative z-10 flex items-baseline gap-2 px-3.5 sm:px-4 py-1.5 rounded-full transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer select-none ${
+                      isSelected ? 'opacity-100' : `${mutedColor} hover:opacity-80`
                     }`}
                   >
-                    <span className="font-serif-display italic text-[11px] tracking-widest opacity-65">
+                    {/* Roman Hall Number */}
+                    <span
+                      className={`font-serif-display italic text-[11px] tracking-widest transition-all duration-500 ${
+                        isSelected
+                          ? isLight
+                            ? 'text-[#161616] opacity-90'
+                            : 'text-[#e5d3b3] opacity-95'
+                          : 'opacity-50'
+                      }`}
+                    >
                       {artist.roman}.
                     </span>
-                    <span className="font-serif-display text-sm sm:text-base tracking-[0.06em]">
+
+                    {/* Artist Chinese Name */}
+                    <span
+                      className={`font-serif-display text-sm sm:text-[15px] tracking-[0.08em] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        isSelected ? 'translate-x-0 font-normal' : 'group-hover:translate-x-0.5'
+                      }`}
+                    >
                       {artist.name}
                     </span>
-                    <span className="hidden md:inline-block text-[10px] tracking-[0.2em] uppercase opacity-60">
+
+                    {/* Artist English Name */}
+                    <span className="hidden md:inline-block text-[10px] tracking-[0.2em] uppercase opacity-65">
                       {artist.englishName}
                     </span>
 
-                    {/* Subtle animated architectural underline for active artist */}
+                    {/* Constant-width Track Count Badge (prevents layout width shift mid-slide) */}
                     <span
-                      className={`absolute -bottom-0.5 left-0 right-0 h-[1px] transition-all duration-500 origin-left ${
-                        isLight ? 'bg-[#161616]/75' : 'bg-[#e5d3b3]/85'
-                      } ${isSelected ? 'scale-x-100 opacity-100' : 'scale-x-0 opacity-0 group-hover:scale-x-50 group-hover:opacity-40'}`}
-                    />
+                      className={`hidden lg:inline-flex items-center transition-opacity duration-500 ml-1 ${
+                        isSelected ? 'opacity-55' : 'opacity-25'
+                      }`}
+                    >
+                      <span className="text-[9px] tracking-[0.16em] uppercase whitespace-nowrap border-l border-current/25 pl-2">
+                        {String(artist.tracks.length).padStart(2, '0')} 首
+                      </span>
+                    </span>
                   </button>
 
+                  {/* Animated Horizontal Light Bridge between Artists */}
                   {idx < artists.length - 1 && (
-                    <span className={`w-[1px] h-3 ${dividerColor}`} />
+                    <div className="relative w-6 sm:w-10 h-[1px] mx-0.5 overflow-hidden bg-current/15 self-center shrink-0">
+                      <span
+                        className={`absolute top-0 bottom-0 w-1/2 rounded-full transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
+                          isLight ? 'bg-[#161616]/70' : 'bg-[#e5d3b3] shadow-[0_0_6px_#e5d3b3]'
+                        }`}
+                        style={{
+                          transform: `translate3d(${activeIdx > idx ? '100%' : '0%'}, 0, 0)`,
+                        }}
+                      />
+                    </div>
                   )}
                 </React.Fragment>
               );
             })}
           </div>
 
+          {/* Right Magnetic Circular Arrow */}
           <button
             onClick={() => onCycleArtist(1)}
-            className={`p-1.5 text-xs hover:opacity-100 transition-opacity cursor-pointer ${mutedColor}`}
-            title="下一位歌手 (Next Artist)"
+            className={`group relative w-7 h-7 rounded-full border flex items-center justify-center transition-all duration-500 cursor-pointer ${
+              isLight
+                ? 'border-[#161616]/15 hover:border-[#161616]/60 hover:bg-[#161616]/5'
+                : 'border-[#eae6df]/15 hover:border-[#e5d3b3]/60 hover:bg-[#eae6df]/5'
+            }`}
+            title="下一位歌手 (→)"
             aria-label="Next Artist"
           >
-            ›
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              className="w-3 h-3 transition-transform duration-500 ease-out group-hover:translate-x-0.5"
+            >
+              <path
+                d="M6 3.5L10.5 8L6 12.5"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
         </div>
 
@@ -179,7 +312,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 key={artist.id}
                 onClick={() => onSelectArtist(artist.id)}
-                className={`text-xs tracking-[0.24em] uppercase pb-1 border-b transition-all cursor-pointer ${
+                className={`text-xs tracking-[0.24em] uppercase pb-1 border-b transition-all duration-500 cursor-pointer ${
                   isSelected
                     ? 'text-[#f5efe6] border-[#e5d3b3]/80'
                     : 'text-[#eae6df]/40 border-transparent hover:text-[#eae6df]/75'
