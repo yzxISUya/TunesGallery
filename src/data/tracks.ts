@@ -26,6 +26,7 @@ export interface ArtistProfile {
   englishName: string;
   shortBrand: string;
   portraitUrl: string;
+  reliefDir: string;
   eraSpan: string;
   baselineSubtitle: string;
   heroStatement: string;
@@ -831,6 +832,7 @@ export const artists: ArtistProfile[] = [
     englishName: 'EASON CHAN',
     shortBrand: 'IMMERSIVE GARDEN · EASON',
     portraitUrl: '/images/eason-portrait.jpg',
+    reliefDir: '/relief/eason',
     eraSpan: '2000 — 2015',
     baselineSubtitle: 'Innovative sonic experiences archive',
     heroStatement:
@@ -858,6 +860,7 @@ export const artists: ArtistProfile[] = [
     englishName: 'KAY TSE',
     shortBrand: 'IMMERSIVE GARDEN · KAY TSE',
     portraitUrl: '/images/kaytse-portrait2.jpg',
+    reliefDir: '/relief/kaytse',
     eraSpan: '2007 — 2015',
     baselineSubtitle: 'Poetic urban fables carved in relief',
     heroStatement:
@@ -883,6 +886,7 @@ export const artists: ArtistProfile[] = [
     englishName: 'AGA KONG',
     shortBrand: 'IMMERSIVE GARDEN · AGA',
     portraitUrl: '/images/aga-portrait.jpg',
+    reliefDir: '/relief/aga',
     eraSpan: '2014 — 2020',
     baselineSubtitle: 'Soulful urban R&B & nocturnal melodies',
     heroStatement:
