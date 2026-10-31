@@ -37,9 +37,10 @@ const VERTEX_SHADER = /* glsl */ `
   varying float vReveal;
   varying float vWaveSweep;
 
-  vec2 getContainUv(vec2 uv, float planeAspect, float imageAspect) {
-    float scaleX = max(planeAspect / imageAspect, 1.0);
-    float scaleY = max(imageAspect / planeAspect, 1.0);
+  // Proportional center Cover UV mapping (equivalent to CSS object-fit: cover; 0% stretch/squish, 0 margins)
+  vec2 getCoverUv(vec2 uv, float planeAspect, float imageAspect) {
+    float scaleX = min(planeAspect / imageAspect, 1.0);
+    float scaleY = min(imageAspect / planeAspect, 1.0);
     return vec2(
       (uv.x - 0.5) * scaleX + 0.5,
       (uv.y - 0.5) * scaleY + 0.5
@@ -55,11 +56,11 @@ const VERTEX_SHADER = /* glsl */ `
     float slideOut = uArtistMix * uArtistMix * (3.0 - 2.0 * uArtistMix);
     float slideIn = invMix * invMix;
 
-    vec2 currUvShifted = vec2(uv.x + uSlideDir * slideIn * 0.16, uv.y);
-    vec2 prevUvShifted = vec2(uv.x - uSlideDir * slideOut * 0.16, uv.y);
+    vec2 currUvShifted = vec2(uv.x + uSlideDir * slideIn * 0.14, uv.y);
+    vec2 prevUvShifted = vec2(uv.x - uSlideDir * slideOut * 0.14, uv.y);
 
-    vPortraitUv = clamp(getContainUv(currUvShifted, uPlaneAspect, uImageAspect), 0.002, 0.998);
-    vPrevPortraitUv = clamp(getContainUv(prevUvShifted, uPlaneAspect, uPrevImageAspect), 0.002, 0.998);
+    vPortraitUv = clamp(getCoverUv(currUvShifted, uPlaneAspect, uImageAspect), 0.002, 0.998);
+    vPrevPortraitUv = clamp(getCoverUv(prevUvShifted, uPlaneAspect, uPrevImageAspect), 0.002, 0.998);
 
     // Sample outgoing & incoming portrait heights
     float currH = texture2D(uHeightMap, vPortraitUv).r;
@@ -265,7 +266,7 @@ function SculpturalBasRelief({
   // Preload all artists' relief textures in background on mount for 0ms horizontal switching
   useEffect(() => {
     artists.forEach((artist) => {
-      generatePortraitReliefMaps(artist.portraitUrl, 1200, 800).catch(() => {});
+      generatePortraitReliefMaps(artist.portraitUrl, 1280).catch(() => {});
     });
   }, []);
 
@@ -345,7 +346,7 @@ function SculpturalBasRelief({
   // Smoothly cross-slide & morph 3D portrait relief maps ONLY when portraitUrl actually changes
   useEffect(() => {
     let mounted = true;
-    generatePortraitReliefMaps(portraitUrl, 1200, 800)
+    generatePortraitReliefMaps(portraitUrl, 1280)
       .then((maps) => {
         if (!mounted || !shaderMatRef.current) return;
         // Guard against duplicate transitions for the same portraitUrl

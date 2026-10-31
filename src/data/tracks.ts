@@ -857,7 +857,7 @@ export const artists: ArtistProfile[] = [
     name: '谢安琪',
     englishName: 'KAY TSE',
     shortBrand: 'IMMERSIVE GARDEN · KAY TSE',
-    portraitUrl: '/images/kaytse-portrait.jpg',
+    portraitUrl: '/images/kaytse-portrait2.jpg',
     eraSpan: '2007 — 2015',
     baselineSubtitle: 'Poetic urban fables carved in relief',
     heroStatement:
@@ -882,7 +882,7 @@ export const artists: ArtistProfile[] = [
     name: 'AGA',
     englishName: 'AGA KONG',
     shortBrand: 'IMMERSIVE GARDEN · AGA',
-    portraitUrl: '/images/aga.jpg',
+    portraitUrl: '/images/aga-portrait.jpg',
     eraSpan: '2014 — 2020',
     baselineSubtitle: 'Soulful urban R&B & nocturnal melodies',
     heroStatement:
