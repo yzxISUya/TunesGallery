@@ -194,7 +194,7 @@ const FRAGMENT_SHADER = /* glsl */ `
 
     vec3 viewDir = normalize(vec3(0.0, 0.0, 4.2) - vWorldPos);
     vec3 halfDir = normalize(lightDir + viewDir);
-    float spec = pow(max(dot(normal, halfDir), 0.0), 28.0) * selfShadow;
+    float spec = pow(max(dot(normal, halfDir), 0.0), 22.0) * selfShadow;
 
     float edgeSlope = clamp(length(normal.xy), 0.0, 1.0);
 
@@ -210,7 +210,7 @@ const FRAGMENT_SHADER = /* glsl */ `
 
     // Subtle golden kintsugi crack glow under cursor, active random swell, or horizontal transition wave
     float crackMask = pow(vein, 2.8) * max(max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7), vWaveSweep * 0.9) * reveal;
-    vec3 crackGlow = vec3(0.82, 0.64, 0.38) * crackMask * (0.65 + uIsPlaying * 0.35);
+    vec3 crackGlow = vec3(1.0, 0.82, 0.52) * crackMask * (0.65 + uIsPlaying * 0.35);
 
     vec3 finalDark = clamp(darkLit + crackGlow, 0.02, 0.46);
 
@@ -471,7 +471,7 @@ function SculpturalBasRelief({
           uvX: hx + (Math.random() - 0.5) * 0.08,
           uvY: hy + (Math.random() - 0.5) * 0.08,
           age: 0,
-          duration: 4.2 + Math.random() * 1.8,
+          duration: 2.2 + Math.random() * 2.2,
           radius: 0.22 + Math.random() * 0.06,
           intensity: 0.72 + Math.random() * 0.18,
         });

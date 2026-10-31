@@ -45,3 +45,4 @@ test-results/
 # public/audio/*.mp3
 teach/
 .obsidian/
+note/
