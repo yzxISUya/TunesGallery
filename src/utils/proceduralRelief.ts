@@ -60,7 +60,7 @@ export function generatePortraitReliefMaps(
   width = 1200,
   height = 800
 ): Promise<ReliefMaps> {
-  const cacheKey = `${imageUrl}|v3-seamless-wall`;
+  const cacheKey = `${imageUrl}|v5-smooth-sculpture`;
   const cached = reliefCache.get(cacheKey);
   if (cached) return cached;
 
@@ -110,11 +110,11 @@ async function buildPortraitReliefMaps(
     }
   }
   const avgCornerLum = cornerSum / Math.max(1, cornerCount);
-  const isGreyBackdrop = avgCornerLum > 35;
+  const hasStudioBackdrop = avgCornerLum > 12;
 
-  // If the portrait has a grey/lit studio backdrop (like Kay Tse), mat out the row-vignetted backdrop
-  // to pure black (0, 0, 0) BEFORE any blur passes so there is ZERO rectangular frame!
-  if (isGreyBackdrop) {
+  // If the portrait has a non-black studio backdrop (e.g. Kay Tse's grey backdrop or AGA's slate-blue backdrop),
+  // mat out the row-vignetted backdrop to pure black (0, 0, 0) BEFORE any blur passes so there is ZERO rectangular frame!
+  if (hasStudioBackdrop) {
     const leftBgR = new Float32Array(height);
     const leftBgG = new Float32Array(height);
     const leftBgB = new Float32Array(height);
@@ -173,13 +173,16 @@ async function buildPortraitReliefMaps(
         const dg = g - bgG;
         const db = b - bgB;
         const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
-        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-        const warmness = Math.max(0, r - b);
 
-        // Foreground confidence: captures warm chestnut hair, warm skin, jeweled necklace, and bright white gown
-        // while rejecting the neutral-grey vignette backdrop (where colorDist < 8 and chroma < 5)
-        const fgSignal = colorDist + chroma * 0.95 + warmness * 0.55;
-        const alpha = smoothstep(11.0, 28.0, fgSignal);
+        // Compare pixel chroma & warmness RELATIVE to the local row backdrop so both neutral-grey (Kay)
+        // and colored slate-blue (AGA) backdrops evaluate to ~0 on the background while preserving dark hair/hats!
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+        const bgChroma = Math.max(bgR, bgG, bgB) - Math.min(bgR, bgG, bgB);
+        const chromaDiff = Math.abs(chroma - bgChroma);
+        const warmnessOverBg = Math.max(0, (r - b) - (bgR - bgB));
+
+        const fgSignal = colorDist + chromaDiff * 0.85 + warmnessOverBg * 0.6;
+        const alpha = smoothstep(12.0, 26.0, fgSignal);
 
         // Softly feather the left, right, and top margins of the drawn rect just in case
         const edgeDistX = Math.min(x - padX, padX + drawW - 1 - x);
@@ -189,14 +192,13 @@ async function buildPortraitReliefMaps(
 
         const finalAlpha = alpha * borderFeather;
 
-        // Convert subject luminance so dark chestnut hair still has positive 3D volume above the 0.0 wall,
-        // and compress bright white dress slightly so Kay's face remains the sculptural centerpiece
+        // Convert subject luminance so dark hats & chestnut hair still have positive 3D volume above the 0.0 wall,
+        // and compress bright white clothing/cuffs slightly so the artist's face remains the sculptural centerpiece
         const rawLum = r * 0.38 + g * 0.48 + b * 0.14;
-        // Lift dark hair (rawLum ~ 30..90) to (48..115), keep face (130..220) rich, softly compress white dress (>210)
         const compressedLum =
           rawLum > 195
             ? 195 + (rawLum - 195) * 0.45
-            : 36 + rawLum * 0.81;
+            : 52 + rawLum * 0.73;
 
         const outVal = Math.round(compressedLum * finalAlpha);
         wData[idx] = outVal;
@@ -287,11 +289,12 @@ async function buildPortraitReliefMaps(
       const fgMask = softMaskPixels[pIdx] / 255.0;
 
       const rawDetail = lFine - lMid;
+      const clampedDetail = Math.max(-0.08, Math.min(0.18, rawDetail));
       const liftedMid = Math.pow(Math.max(0.0, lMid), 0.64);
 
       const darkRegionWeight = 1.0 - Math.min(1.0, lMid * 2.0);
       const sculpturalDetail =
-        rawDetail * 0.40 + Math.abs(rawDetail) * darkRegionWeight * 0.42;
+        clampedDetail * 0.38 + Math.abs(clampedDetail) * darkRegionWeight * 0.40;
 
       const rawPortrait =
         macroCushion * 0.34 +

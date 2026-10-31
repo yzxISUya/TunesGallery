@@ -1,6 +1,6 @@
 export interface Track {
   id: string;
-  artistId: 'eason' | 'kay';
+  artistId: 'eason' | 'kay' | 'aga';
   index: string;
   number: string;
   title: string;
@@ -20,7 +20,7 @@ export interface Track {
 }
 
 export interface ArtistProfile {
-  id: 'eason' | 'kay';
+  id: 'eason' | 'kay' | 'aga';
   roman: string;
   name: string;
   englishName: string;
@@ -311,6 +311,96 @@ function createEditorialArtwork(
         <line x1="402" y1="95" x2="402" y2="455" stroke-width="1.2" opacity="0.55" />
         <line x1="260" y1="230" x2="640" y2="230" stroke-width="1.2" opacity="0.55" />
         <rect x="260" y="95" width="142" height="135" fill="#f0dfc5" fill-opacity="0.18" stroke="none" />
+      </g>
+    `,
+    // 16. 一 (AGA) - Singular luminous golden meridian piercing a deep cosmic night sky
+    16: `
+      <defs>
+        <radialGradient id="g16" cx="50%" cy="42%" r="68%">
+          <stop offset="0%" stop-color="#283040" />
+          <stop offset="55%" stop-color="#12161f" />
+          <stop offset="100%" stop-color="#080a0e" />
+        </radialGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g16)" />
+      <g transform="translate(450, 285)" stroke="#ebd5b3" fill="none">
+        <circle r="150" stroke-width="0.7" opacity="0.25" />
+        <line x1="0" y1="-195" x2="0" y2="195" stroke-width="2.2" opacity="0.88" />
+        <circle cx="0" cy="-95" r="5" fill="#f7ebd9" stroke="none" opacity="0.95" />
+        <path d="M -180 95 Q 0 65 180 95" stroke-width="0.9" opacity="0.4" />
+      </g>
+    `,
+    // 17. 圆 (AGA) - Concentric golden & champagne orbital rings with a bittersweet crescent gap
+    17: `
+      <defs>
+        <radialGradient id="g17" cx="50%" cy="50%" r="65%">
+          <stop offset="0%" stop-color="#42322b" />
+          <stop offset="56%" stop-color="#1c1512" />
+          <stop offset="100%" stop-color="#0b0807" />
+        </radialGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g17)" />
+      <g transform="translate(450, 285)" fill="none" stroke="#e8c89e">
+        <circle r="158" stroke-width="1.6" stroke-dasharray="860 140" transform="rotate(-35)" opacity="0.82" />
+        <circle r="116" stroke-width="1.1" stroke-dasharray="620 110" transform="rotate(145)" opacity="0.58" />
+        <circle r="72" stroke-width="1.8" opacity="0.9" />
+        <circle r="18" fill="#e8c89e" fill-opacity="0.22" stroke-width="1" opacity="0.75" />
+      </g>
+    `,
+    // 18. 孤雏 (AGA) - Twin warm starlight embers sheltering each other in midnight mist
+    18: `
+      <defs>
+        <linearGradient id="g18" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#16202a" />
+          <stop offset="52%" stop-color="#263542" />
+          <stop offset="100%" stop-color="#0b1015" />
+        </linearGradient>
+        <radialGradient id=" ember18" cx="50%" cy="48%" r="32%">
+          <stop offset="0%" stop-color="#f5d7a8" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#263542" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g18)" />
+      <rect width="900" height="580" fill="url(# ember18)" />
+      <g transform="translate(450, 280)" stroke="#f2dec0" fill="none">
+        <circle cx="-26" cy="8" r="14" fill="#f5e1c3" fill-opacity="0.85" stroke="none" />
+        <circle cx="28" cy="-8" r="10" fill="#e8c79b" fill-opacity="0.75" stroke="none" />
+        <ellipse cx="0" cy="0" rx="135" ry="68" transform="rotate(-16)" stroke-width="1" opacity="0.45" />
+        <ellipse cx="0" cy="0" rx="195" ry="96" transform="rotate(-16)" stroke-width="0.6" opacity="0.25" />
+      </g>
+    `,
+    // 19. 小问题 (AGA) - Velvet R&B burgundy prism & golden vanity mirror geometry
+    19: `
+      <defs>
+        <linearGradient id="g19" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#3b1d26" />
+          <stop offset="50%" stop-color="#592c39" />
+          <stop offset="100%" stop-color="#170b0f" />
+        </linearGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g19)" />
+      <g transform="translate(450, 285)" stroke="#f0d4b4" fill="none">
+        <rect x="-125" y="-155" width="250" height="310" rx="125" stroke-width="1.5" opacity="0.72" />
+        <rect x="-105" y="-135" width="210" height="270" rx="105" stroke-width="0.7" opacity="0.38" />
+        <line x1="-85" y1="85" x2="95" y2="-95" stroke-width="1.1" opacity="0.55" />
+        <circle cx="38" cy="-42" r="22" fill="#f0d4b4" fill-opacity="0.2" stroke-width="1.1" opacity="0.75" />
+      </g>
+    `,
+    // 20. Special One (AGA feat. Eason Chan) - Twin eccentric eclipses & off-grid constellation
+    20: `
+      <defs>
+        <radialGradient id="g20" cx="50%" cy="48%" r="70%">
+          <stop offset="0%" stop-color="#332b3d" />
+          <stop offset="55%" stop-color="#18141e" />
+          <stop offset="100%" stop-color="#09070c" />
+        </radialGradient>
+      </defs>
+      <rect width="900" height="580" fill="url(#g20)" />
+      <g transform="translate(450, 285)" fill="none" stroke="#e6cfb2">
+        <circle cx="-52" cy="0" r="118" stroke-width="1.3" opacity="0.65" />
+        <circle cx="56" cy="-12" r="96" stroke-width="1.3" stroke="#d4a88c" opacity="0.75" />
+        <path d="M -210 55 C -90 -95, 90 105, 210 -55" stroke-width="1.1" opacity="0.5" />
+        <circle cx="4" cy="-6" r="6" fill="#f7e8d4" stroke="none" opacity="0.9" />
       </g>
     `,
   };
@@ -630,6 +720,109 @@ export const kayTracks: Track[] = [
   },
 ];
 
+export const agaTracks: Track[] = [
+  {
+    id: 'aga-01',
+    artistId: 'aga',
+    index: 'I',
+    number: '01',
+    title: '一',
+    englishTitle: 'One',
+    artist: 'AGA 江海迦',
+    lyricist: '林若宁',
+    composer: 'AGA 江海迦',
+    album: 'One',
+    duration: '04:32',
+    year: '2014',
+    coverUrl: createEditorialArtwork(16, 'I', '一', 'One', '2014'),
+    audioSrc: '/audio/涛神气十足 - AGA 江海迦 - 一.mp3',
+    lyricExcerpt: '一粒沙渗进浪漫恒河，一支花很希望结果；寻寻找找为何都找不到，为何有无尽孤苦的单数。',
+    commentary: 'AGA 一鸣惊人的港乐成名作。林若宁以极简的“一”字入题，在流畅而充满律动感的钢琴与弦乐推进中，刻画出都市灵魂在孤单单数与成双渴望之间的拉锯。',
+    reliefMotif: 'fuji',
+    layout: 'center-wide',
+  },
+  {
+    id: 'aga-02',
+    artistId: 'aga',
+    index: 'II',
+    number: '02',
+    title: '圆',
+    englishTitle: 'Round',
+    artist: 'AGA 江海迦',
+    lyricist: '林若宁',
+    composer: 'AGA 江海迦',
+    album: 'Ginadoll',
+    duration: '04:08',
+    year: '2016',
+    coverUrl: createEditorialArtwork(17, 'II', '圆', 'Round', '2016'),
+    audioSrc: '/audio/涛神气十足 - AGA 江海迦 - 圆.mp3',
+    lyricExcerpt: '圆是美满，圆是那个令人甜蜜笑脸；完是欠缺，完是那句令人难受再见。',
+    commentary: '粤语里“圆”与“完”同音，既可以是团圆的句点，也可以是终结的遗憾。如同浮雕上首尾相接的环形刻痕，在微光旋转间道尽感情里圆满与亏欠的一体两面。',
+    reliefMotif: 'clockwork',
+    layout: 'right-large',
+  },
+  {
+    id: 'aga-03',
+    artistId: 'aga',
+    index: 'III',
+    number: '03',
+    title: '孤雏',
+    englishTitle: 'Alone Together',
+    artist: 'AGA 江海迦',
+    lyricist: '林若宁',
+    composer: 'AGA 江海迦',
+    album: 'Ginadoll',
+    duration: '04:01',
+    year: '2016',
+    coverUrl: createEditorialArtwork(18, 'III', '孤雏', 'Alone Together', '2016'),
+    audioSrc: '/audio/涛神气十足 - AGA 江海迦 - 孤雏.mp3',
+    lyricExcerpt: '无情人做对孤雏，暂时度过坎坷；苦海中不至独处，至少互相依赖过。',
+    commentary: '深夜微凉石墙上最温柔的一抹暖光。两只未曾寻得归宿的孤鸟，在漫长寒夜里暂借彼此的星火取暖——哪怕并非终生伴侣，那份短暂的陪伴亦足以抵御荒凉。',
+    reliefMotif: 'echo',
+    layout: 'left-large',
+  },
+  {
+    id: 'aga-04',
+    artistId: 'aga',
+    index: 'IV',
+    number: '04',
+    title: '小问题',
+    englishTitle: 'Little Problem',
+    artist: 'AGA 江海迦',
+    lyricist: '陈咏谦',
+    composer: 'AGA 江海迦',
+    album: 'Luna',
+    duration: '03:46',
+    year: '2018',
+    coverUrl: createEditorialArtwork(19, 'IV', '小问题', 'Little Problem', '2018'),
+    audioSrc: '/audio/涛神气十足 - AGA 江海迦 - 小问题.mp3',
+    lyricExcerpt: '关于失恋的问题请不用提，只须很悉心的设计装饰我这身体；失恋这小问题，我不要双眼承受雨季。',
+    commentary: '复古 Neo-Soul 与 R&B 律动轻快跃动。告别苦情歌的眼泪，以一身华丽装扮与潇洒姿态将心碎化作“小问题”，让石刻光影也随之染上一层琥珀色的微醺。',
+    reliefMotif: 'silk',
+    layout: 'right-portrait',
+  },
+  {
+    id: 'aga-05',
+    artistId: 'aga',
+    index: 'V',
+    number: '05',
+    title: 'Special One',
+    englishTitle: 'Special One (feat. Eason Chan)',
+    artist: 'AGA 江海迦 / 陈奕迅',
+    lyricist: '林若宁',
+    composer: 'AGA 江海迦',
+    album: 'So Called Love Songs',
+    duration: '04:16',
+    year: '2020',
+    coverUrl: createEditorialArtwork(20, 'V', 'Special One', 'Special One', '2020'),
+    audioSrc: '/audio/涛神气十足 - AGA 江海迦 《Special One》录音室完整版.mp3',
+    lyricExcerpt: '旁人冷语为何一起，旁人劝我心死；你更失控我更喜爱怪人像你，遗忘世界遗忘标准，离群更有惊喜。',
+    commentary: 'AGA 与陈奕迅充满化学反应的怪诞浪漫合唱。挣脱世俗标准的束缚，在暗曜石墙的阴影里与另一个“异类”共舞——怪癖与棱角，恰是浮雕上最迷人的高光。',
+    reliefMotif: 'eclipse',
+    layout: 'left-offset',
+  },
+];
+
 export const artists: ArtistProfile[] = [
   {
     id: 'eason',
@@ -682,6 +875,31 @@ export const artists: ArtistProfile[] = [
       [0.46, 0.24], // Draped white gown folds
     ],
     tracks: kayTracks,
+  },
+  {
+    id: 'aga',
+    roman: 'III',
+    name: 'AGA',
+    englishName: 'AGA KONG',
+    shortBrand: 'IMMERSIVE GARDEN · AGA',
+    portraitUrl: '/images/aga.jpg',
+    eraSpan: '2014 — 2020',
+    baselineSubtitle: 'Soulful urban R&B & nocturnal melodies',
+    heroStatement:
+      'Sculpting midnight soul and modern romance into luminous relief — five signature compositions by AGA.',
+    anthologyHeadline:
+      'Five soulful singer-songwriter chapters by AGA Kong, where nocturnal R&B grooves meet timeless stone relief.',
+    interludeQuote:
+      '“圆是美满，完是欠缺——在微光掠过石刻的刹那，每一个单数灵魂都找到了共鸣的回响。”',
+    hotspots: [
+      [0.52, 0.60], // AGA's eyes & brow bridge
+      [0.52, 0.46], // Smile & cheekbones
+      [0.51, 0.22], // Hand & fluffy cuff under chin
+      [0.37, 0.48], // Left flowing hair waves
+      [0.68, 0.22], // Bare right shoulder & collarbone
+      [0.48, 0.77], // Fedora hat arch
+    ],
+    tracks: agaTracks,
   },
 ];
 
