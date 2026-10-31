@@ -52,7 +52,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleMenu,
   onSelectTrackFromMenu,
 }) => {
-  const isLight = themeMode === 'alabaster' && !isMenuOpen;
+  const isLight = themeMode === 'alabaster';
   const textColor = isLight ? 'text-[#161616]' : 'text-[#eae6df]';
   const mutedColor = isLight ? 'text-[#161616]/45' : 'text-[#eae6df]/42';
 
@@ -278,7 +278,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={onToggleTheme}
             className={`hidden sm:inline-block text-[12px] tracking-[0.04em] hover:opacity-100 transition-opacity cursor-pointer ${mutedColor}`}
-            title="切换暗曜大理石 / 古典白石膏浮雕"
+            title="switch theme"
           >
             {themeMode === 'obsidian' ? 'Alabaster Plaster' : 'Obsidian Marble'}
           </button>
@@ -298,9 +298,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Fullscreen Studio-Style Track Index Overlay (like immersive-g.com/the-studio) */}
       <div
-        className={`fixed inset-0 z-40 flex flex-col items-center justify-center transition-all duration-700 ${
+        className={`fixed inset-0 z-[45] flex flex-col items-center justify-center transition-all duration-700 ${
           isMenuOpen
-            ? 'opacity-100 pointer-events-auto bg-[#070708]/78 backdrop-blur-sm'
+            ? isLight
+              ? 'opacity-100 pointer-events-auto bg-[#eae8e3]/92 backdrop-blur-md'
+              : 'opacity-100 pointer-events-auto bg-[#070708]/82 backdrop-blur-md'
             : 'opacity-0 pointer-events-none'
         }`}
       >
@@ -314,8 +316,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => onSelectArtist(artist.id)}
                 className={`text-xs tracking-[0.24em] uppercase pb-1 border-b transition-all duration-500 cursor-pointer ${
                   isSelected
-                    ? 'text-[#f5efe6] border-[#e5d3b3]/80'
-                    : 'text-[#eae6df]/40 border-transparent hover:text-[#eae6df]/75'
+                    ? isLight
+                      ? 'text-[#161616] border-[#161616]/80'
+                      : 'text-[#f5efe6] border-[#e5d3b3]/80'
+                    : isLight
+                      ? 'text-[#161616]/40 border-transparent hover:text-[#161616]/80'
+                      : 'text-[#eae6df]/40 border-transparent hover:text-[#eae6df]/75'
                 }`}
               >
                 {artist.roman}. {artist.name} · {artist.englishName}
@@ -324,7 +330,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           })}
         </div>
 
-        <p className="text-[10px] tracking-[0.28em] uppercase text-[#eae6df]/40 mb-5">
+        <p
+          className={`text-[10px] tracking-[0.28em] uppercase mb-5 ${
+            isLight ? 'text-[#161616]/50' : 'text-[#eae6df]/40'
+          }`}
+        >
           CURATED SONIC INDEX · {activeArtist.name}馆藏曲目目录
         </p>
 
@@ -337,8 +347,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => onSelectTrackFromMenu(track)}
                 className={`group flex items-baseline gap-4 font-serif-display text-2xl sm:text-3xl md:text-4xl font-light tracking-tight transition-all duration-500 cursor-pointer ${
                   isActive
-                    ? 'text-[#f5efe6] scale-[1.03]'
-                    : 'text-[#eae6df]/45 hover:text-[#f5efe6]'
+                    ? isLight
+                      ? 'text-[#141414] scale-[1.03]'
+                      : 'text-[#f5efe6] scale-[1.03]'
+                    : isLight
+                      ? 'text-[#141414]/45 hover:text-[#141414]'
+                      : 'text-[#eae6df]/45 hover:text-[#f5efe6]'
                 }`}
               >
                 <span className="text-sm md:text-base italic tracking-widest opacity-55 group-hover:opacity-90">
@@ -349,14 +363,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {track.englishTitle}
                 </span>
                 {isActive && isPlaying && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#e5d3b3] self-center ml-1 animate-pulse" />
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full self-center ml-1 animate-pulse ${
+                      isLight ? 'bg-[#141414]' : 'bg-[#e5d3b3]'
+                    }`}
+                  />
                 )}
               </button>
             );
           })}
         </nav>
 
-        <div className="mt-10 text-[11px] tracking-[0.16em] text-[#eae6df]/40">
+        <div
+          className={`mt-10 text-[11px] tracking-[0.16em] ${
+            isLight ? 'text-[#161616]/45' : 'text-[#eae6df]/40'
+          }`}
+        >
           {activeArtist.englishName} Private Anthology · {activeArtist.eraSpan}
         </div>
       </div>

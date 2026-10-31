@@ -17,9 +17,20 @@ export function App() {
   const [volume, setVolume] = useState<number>(0.8);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
-  const [themeMode, setThemeMode] = useState<ThemeMode>('obsidian');
+  const [themeMode, setThemeMode] = useState<ThemeMode>('alabaster');
   const [ambientPulseEnabled, setAmbientPulseEnabled] = useState<boolean>(true);
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
+
+  // Sync HTML/Body background color to prevent rubber-band bounce reveal artifacts
+  useEffect(() => {
+    if (themeMode === 'alabaster') {
+      document.documentElement.style.backgroundColor = '#eae8e3';
+      document.documentElement.style.color = '#141414';
+    } else {
+      document.documentElement.style.backgroundColor = '#0b0b0c';
+      document.documentElement.style.color = '#eae6df';
+    }
+  }, [themeMode]);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
