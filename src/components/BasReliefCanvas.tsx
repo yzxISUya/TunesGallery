@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { generatePortraitReliefMaps } from '../utils/proceduralRelief';
+import { loadArtistReliefMaps } from '../utils/proceduralRelief';
 import { artists } from '../data/tracks';
 
 export type ThemeMode = 'obsidian' | 'alabaster';
@@ -57,9 +57,9 @@ const VERTEX_SHADER = /* glsl */ `
     vPortraitUv = clamp(getCoverUv(currUvShifted, uPlaneAspect, uImageAspect), 0.002, 0.998);
     vPrevPortraitUv = clamp(getCoverUv(prevUvShifted, uPlaneAspect, uPrevImageAspect), 0.002, 0.998);
 
-    // Sample outgoing & incoming portrait heights
-    float currH = texture2D(uHeightMap, vPortraitUv).r;
-    float prevH = texture2D(uPrevHeightMap, vPrevPortraitUv).r;
+    // Sample outgoing & incoming portrait heights (16-bit packed RG decoding)
+    float currH = (texture2D(uHeightMap, vPortraitUv).r * 65280.0 + texture2D(uHeightMap, vPortraitUv).g * 255.0) / 65535.0;
+    float prevH = (texture2D(uPrevHeightMap, vPrevPortraitUv).r * 65280.0 + texture2D(uPrevHeightMap, vPrevPortraitUv).g * 255.0) / 65535.0;
 
     // Outgoing relief sinks into the wall first; incoming relief rises as horizontal wave sweeps across
     float prevWeight = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
@@ -98,6 +98,8 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uPrevHeightMap;
   uniform sampler2D uVeinMap;
   uniform sampler2D uPrevVeinMap;
+  uniform sampler2D uCavityMap;
+  uniform sampler2D uPrevCavityMap;
   uniform sampler2D uTrailMap;
   uniform vec3 uLightPos;
   uniform vec3 uPulseLightPos;
@@ -121,11 +123,15 @@ const FRAGMENT_SHADER = /* glsl */ `
     float prevWeight = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
     float currWeight = smoothstep(0.18, 1.0, uArtistMix);
 
-    // Blend outgoing & incoming height and vein maps during horizontal slide
-    float currRawH = texture2D(uHeightMap, vPortraitUv).r;
-    float prevRawH = texture2D(uPrevHeightMap, vPrevPortraitUv).r;
+    // Blend outgoing & incoming height and vein maps during horizontal slide (16-bit decoding)
+    float currRawH = (texture2D(uHeightMap, vPortraitUv).r * 65280.0 + texture2D(uHeightMap, vPortraitUv).g * 255.0) / 65535.0;
+    float prevRawH = (texture2D(uPrevHeightMap, vPrevPortraitUv).r * 65280.0 + texture2D(uPrevHeightMap, vPrevPortraitUv).g * 255.0) / 65535.0;
     float rawHeight = prevRawH * prevWeight + currRawH * currWeight;
     float height = rawHeight * reveal;
+
+    float currCavity = texture2D(uCavityMap, vPortraitUv).r;
+    float prevCavity = texture2D(uPrevCavityMap, vPrevPortraitUv).r;
+    float cavity = mix(prevCavity, currCavity, currWeight);
 
     float currVein = texture2D(uVeinMap, vPortraitUv).r;
     float prevVein = texture2D(uPrevVeinMap, vPrevPortraitUv).r;
@@ -175,13 +181,16 @@ const FRAGMENT_SHADER = /* glsl */ `
     }
     float selfShadow = clamp(1.0 - shadow * 3.2, 0.32, 1.0);
 
+    // Micro-occlusion from cavity map inside revealed sculpt (darkens pupils, folds, nostrils)
+    float microAo = mix(1.0, 0.72 + 0.28 * cavity, reveal);
+
     // Diffuse & Specular from cursor torch + autonomous pulse light
-    float diff = max(dot(normal, lightDir), 0.0) * selfShadow;
-    float pulseDiff = max(dot(normal, pulseDir), 0.0) * selfShadow * pulseFalloff;
+    float diff = max(dot(normal, lightDir), 0.0) * selfShadow * microAo;
+    float pulseDiff = max(dot(normal, pulseDir), 0.0) * selfShadow * pulseFalloff * microAo;
 
     // Studio directional light for sculptural shading inside any revealed zone
     vec3 keyDir = normalize(vec3(-0.45, 0.62, 0.65));
-    float keyDiff = max(dot(normal, keyDir), 0.0);
+    float keyDiff = max(dot(normal, keyDir), 0.0) * microAo;
 
     vec3 viewDir = normalize(vec3(0.0, 0.0, 4.2) - vWorldPos);
     vec3 halfDir = normalize(lightDir + viewDir);
@@ -256,7 +265,7 @@ function SculpturalBasRelief({
   // Preload all artists' relief textures in background on mount for 0ms horizontal switching
   useEffect(() => {
     artists.forEach((artist) => {
-      generatePortraitReliefMaps(artist.portraitUrl, 1280).catch(() => {});
+      loadArtistReliefMaps(artist.reliefDir).catch(() => {});
     });
   }, []);
 
@@ -313,6 +322,8 @@ function SculpturalBasRelief({
       uWallNormalMap: { value: placeholder },
       uHeightMap: { value: placeholder },
       uPrevHeightMap: { value: placeholder },
+      uCavityMap: { value: placeholder },
+      uPrevCavityMap: { value: placeholder },
       uVeinMap: { value: placeholder },
       uPrevVeinMap: { value: placeholder },
       uTrailMap: { value: trailTexture },
@@ -334,7 +345,8 @@ function SculpturalBasRelief({
   // Smoothly cross-slide & morph 3D portrait relief maps ONLY when portraitUrl actually changes
   useEffect(() => {
     let mounted = true;
-    generatePortraitReliefMaps(portraitUrl, 1280)
+    const currentArtist = artists.find((a) => a.portraitUrl === portraitUrl) || artists[0];
+    loadArtistReliefMaps(currentArtist.reliefDir)
       .then((maps) => {
         if (!mounted || !shaderMatRef.current) return;
         // Guard against duplicate transitions for the same portraitUrl
@@ -350,6 +362,8 @@ function SculpturalBasRelief({
           u.uWallNormalMap.value = maps.wallNormalMap;
           u.uHeightMap.value = maps.heightMap;
           u.uPrevHeightMap.value = maps.heightMap;
+          u.uCavityMap.value = maps.cavityMap;
+          u.uPrevCavityMap.value = maps.cavityMap;
           u.uVeinMap.value = maps.veinMap;
           u.uPrevVeinMap.value = maps.veinMap;
           u.uImageAspect.value = maps.aspect;
@@ -360,12 +374,14 @@ function SculpturalBasRelief({
           // Snapshot current portrait into Prev slot and trigger a single GPU A -> B slide transition
           u.uPrevPortraitNormalMap.value = u.uPortraitNormalMap.value;
           u.uPrevHeightMap.value = u.uHeightMap.value;
+          u.uPrevCavityMap.value = u.uCavityMap.value;
           u.uPrevVeinMap.value = u.uVeinMap.value;
           u.uPrevImageAspect.value = u.uImageAspect.value;
 
           u.uPortraitNormalMap.value = maps.portraitNormalMap;
           u.uWallNormalMap.value = maps.wallNormalMap;
           u.uHeightMap.value = maps.heightMap;
+          u.uCavityMap.value = maps.cavityMap;
           u.uVeinMap.value = maps.veinMap;
           u.uImageAspect.value = maps.aspect;
           u.uSlideDir.value = slideDirectionRef.current;
@@ -579,7 +595,7 @@ function SculpturalBasRelief({
 
   return (
     <mesh ref={meshRef} position={[0, 0, 0]}>
-      <planeGeometry args={[planeWidth, planeHeight, 256, 170]} />
+      <planeGeometry args={[planeWidth, planeHeight, 320, 210]} />
       <shaderMaterial
         ref={shaderMatRef}
         vertexShader={VERTEX_SHADER}
