@@ -11,7 +11,6 @@ interface BasReliefSceneProps {
   slideDirection: -1 | 1;
   hotspots: Array<[number, number]>;
   isPlaying: boolean;
-  activeMotif: 'fuji' | 'clockwork' | 'silk' | 'eclipse' | 'echo';
   scrollProgress: number;
   themeMode: ThemeMode;
   ambientPulseEnabled: boolean;
@@ -21,9 +20,6 @@ const VERTEX_SHADER = /* glsl */ `
   uniform sampler2D uHeightMap;
   uniform sampler2D uPrevHeightMap;
   uniform sampler2D uTrailMap;
-  uniform float uTime;
-  uniform float uScroll;
-  uniform float uIsPlaying;
   uniform float uPlaneAspect;
   uniform float uImageAspect;
   uniform float uPrevImageAspect;
@@ -34,7 +30,6 @@ const VERTEX_SHADER = /* glsl */ `
   varying vec2 vPortraitUv;
   varying vec2 vPrevPortraitUv;
   varying vec3 vWorldPos;
-  varying float vReveal;
   varying float vWaveSweep;
 
   // Proportional center Cover UV mapping (equivalent to CSS object-fit: cover; 0% stretch/squish, 0 margins)
@@ -81,7 +76,6 @@ const VERTEX_SHADER = /* glsl */ `
     // Sample high-precision asymmetric reveal field + horizontal transition wave
     float fieldVal = texture2D(uTrailMap, uv).r;
     float revealMask = max(smoothstep(0.02, 0.72, fieldVal), waveBand * 0.85);
-    vReveal = revealMask;
 
     // Outside revealMask, displacement is strictly 0.0 (flat wall!)
     float displacement = portraitHeight * 0.24 * revealMask;
@@ -109,18 +103,14 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uPulseLightPos;
   uniform float uPulseStrength;
   uniform vec2 uMouseUv;
-  uniform float uTime;
   uniform float uTheme; // 0.0 = Obsidian Dark Marble, 1.0 = Alabaster Plaster
   uniform float uIsPlaying;
-  uniform float uPlaneAspect;
   uniform float uArtistMix;
-  uniform float uSlideDir;
 
   varying vec2 vUv;
   varying vec2 vPortraitUv;
   varying vec2 vPrevPortraitUv;
   varying vec3 vWorldPos;
-  varying float vReveal;
   varying float vWaveSweep;
 
   void main() {
@@ -330,8 +320,6 @@ function SculpturalBasRelief({
       uPulseLightPos: { value: new THREE.Vector3(0, 0, 1.25) },
       uPulseStrength: { value: 0.0 },
       uMouseUv: { value: new THREE.Vector2(0.5, 0.6) },
-      uTime: { value: 0 },
-      uScroll: { value: 0 },
       uTheme: { value: 0.0 },
       uIsPlaying: { value: 0.0 },
       uPlaneAspect: { value: 1.5 },
@@ -433,9 +421,8 @@ function SculpturalBasRelief({
   const planeHeight = viewport.height * 1.04;
   const planeAspect = planeWidth / planeHeight;
 
-  useFrame((state, delta) => {
+  useFrame((_state, delta) => {
     const dt = Math.min(delta, 0.1);
-    const elapsed = state.clock.getElapsedTime();
 
     const lerpFactor = 1.0 - Math.exp(-6.5 * dt);
     smoothedMouse.current.lerp(mouseTarget.current, lerpFactor);
@@ -549,8 +536,6 @@ function SculpturalBasRelief({
 
     if (shaderMatRef.current) {
       const u = shaderMatRef.current.uniforms;
-      u.uTime.value = elapsed;
-      u.uScroll.value = THREE.MathUtils.lerp(u.uScroll.value, scrollProgress, dt * 5);
       u.uTheme.value = THREE.MathUtils.lerp(
         u.uTheme.value,
         themeMode === 'alabaster' ? 1.0 : 0.0,
@@ -610,7 +595,6 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
   slideDirection,
   hotspots,
   isPlaying,
-  activeMotif,
   scrollProgress,
   themeMode,
   ambientPulseEnabled,
@@ -634,7 +618,6 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
           slideDirection={slideDirection}
           hotspots={hotspots}
           isPlaying={isPlaying}
-          activeMotif={activeMotif}
           scrollProgress={scrollProgress}
           themeMode={themeMode}
           ambientPulseEnabled={ambientPulseEnabled}

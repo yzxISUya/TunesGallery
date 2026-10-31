@@ -266,7 +266,6 @@ export function App() {
         slideDirection={slideDirection}
         hotspots={activeArtist.hotspots}
         isPlaying={isPlaying}
-        activeMotif={currentTrack.reliefMotif}
         scrollProgress={scrollProgress}
         themeMode={themeMode}
         ambientPulseEnabled={ambientPulseEnabled}

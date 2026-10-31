@@ -355,13 +355,13 @@ function createEditorialArtwork(
           <stop offset="52%" stop-color="#263542" />
           <stop offset="100%" stop-color="#0b1015" />
         </linearGradient>
-        <radialGradient id=" ember18" cx="50%" cy="48%" r="32%">
+        <radialGradient id="ember18" cx="50%" cy="48%" r="32%">
           <stop offset="0%" stop-color="#f5d7a8" stop-opacity="0.45" />
           <stop offset="100%" stop-color="#263542" stop-opacity="0" />
         </radialGradient>
       </defs>
       <rect width="900" height="580" fill="url(#g18)" />
-      <rect width="900" height="580" fill="url(# ember18)" />
+      <rect width="900" height="580" fill="url(#ember18)" />
       <g transform="translate(450, 280)" stroke="#f2dec0" fill="none">
         <circle cx="-26" cy="8" r="14" fill="#f5e1c3" fill-opacity="0.85" stroke="none" />
         <circle cx="28" cy="-8" r="10" fill="#e8c79b" fill-opacity="0.75" stroke="none" />
@@ -902,5 +902,3 @@ export const artists: ArtistProfile[] = [
     tracks: agaTracks,
   },
 ];
-
-export const tracks: Track[] = easonTracks;
