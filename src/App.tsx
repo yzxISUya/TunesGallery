@@ -5,6 +5,7 @@ import { BasReliefCanvas, ThemeMode } from './components/BasReliefCanvas';
 import { Navbar, CrestIcon } from './components/Navbar';
 import { TrackList } from './components/TrackList';
 import { PlayerBar } from './components/PlayerBar';
+import { CurvedScrollbar } from './components/CurvedScrollbar';
 
 export function App() {
   const [activeArtist, setActiveArtist] = useState<ArtistProfile>(artists[0]);
@@ -256,6 +257,17 @@ export function App() {
     if (val > 0) setIsMuted(false);
   }, []);
 
+  const handleScrollToProgress = useCallback((targetProgress: number, immediate = false) => {
+    if (!lenisRef.current) return;
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    const targetY = targetProgress * maxScroll;
+    if (immediate) {
+      lenisRef.current.scrollTo(targetY, { immediate: true });
+    } else {
+      lenisRef.current.scrollTo(targetY, { duration: 0.8 });
+    }
+  }, []);
+
   const scrollToCollection = useCallback(() => {
     const el = document.getElementById('collection-section');
     if (el && lenisRef.current) {
@@ -344,6 +356,13 @@ export function App() {
         onToggleAmbientPulse={() => setAmbientPulseEnabled((prev) => !prev)}
         onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
         onSelectTrackFromMenu={handleSelectTrackFromMenu}
+      />
+
+      {/* Elegant Curved Gold S-Line Scrollbar */}
+      <CurvedScrollbar
+        scrollProgress={scrollProgress}
+        onScrollTo={handleScrollToProgress}
+        themeMode={themeMode}
       />
 
       {/* Main Scrollytelling Content */}
