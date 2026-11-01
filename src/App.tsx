@@ -21,6 +21,11 @@ export function App() {
   const [ambientPulseEnabled, setAmbientPulseEnabled] = useState<boolean>(true);
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 
+  // Dynamic document title reflecting the active artist
+  useEffect(() => {
+    document.title = `${activeArtist.englishName} — NOCTURNE ARCHIVE`;
+  }, [activeArtist]);
+
   // Sync HTML/Body class and background color for light/dark theme parity
   useEffect(() => {
     if (themeMode === 'alabaster') {
@@ -64,18 +69,34 @@ export function App() {
     return () => {
       cancelAnimationFrame(rafId);
       lenis.destroy();
+      rafIdsRef.current.forEach((id) => cancelAnimationFrame(id));
+      rafIdsRef.current = [];
     };
   }, []);
 
-  // Floating "Click to enable sound" cursor follower (exact Immersive Garden behavior)
+  // Floating "Click to enable sound" cursor follower (coalesced via rAF for high-polling devices)
   useEffect(() => {
+    let animId: number | null = null;
+    let latestX = 0;
+    let latestY = 0;
+
     const onMove = (e: PointerEvent) => {
-      if (cursorLabelRef.current) {
-        cursorLabelRef.current.style.transform = `translate3d(${e.clientX + 14}px, ${e.clientY + 12}px, 0)`;
+      latestX = e.clientX;
+      latestY = e.clientY;
+      if (animId === null) {
+        animId = requestAnimationFrame(() => {
+          if (cursorLabelRef.current) {
+            cursorLabelRef.current.style.transform = `translate3d(${latestX + 14}px, ${latestY + 12}px, 0)`;
+          }
+          animId = null;
+        });
       }
     };
     window.addEventListener('pointermove', onMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onMove);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      if (animId !== null) cancelAnimationFrame(animId);
+    };
   }, []);
 
   // Sync audio playback when track changes

@@ -115,6 +115,11 @@
 * **DOM 与类名全局联动**：
   - `index.html` 静态模板初始设为 `<html lang="zh-CN" class="light">` 与 `<body class="bg-[#eae8e3] text-[#141414] ...">`；
   - `src/App.tsx` 中的 `useEffect` 动态监听 `themeMode`，实时在 `document.documentElement.classList` 中切换 `light` 与 `dark` 类，并同步设置 `backgroundColor`，杜绝任何首屏闪烁或弹性边界底色穿帮；
+  - **全生命周期 WebGL 底色同步（DEF-01）**：通过 `SculpturalBasRelief` 内部 `useThree` 监听 `themeMode` 实时更新 `scene.background` 与 `gl.setClearColor`，彻底消除黑白材质切换时的底色残留；
+  - **曲目画框暖灰占位（UI-02）**：在白石膏主题下，封面加载阶段自动使用暖石膏灰底（`bg-[#d8d5ce]`），并配置 `loading="lazy"` 与 `decoding="async"`，消除黑色方块突闪；
+  - **Firefox 跨端超细滑轨（UI-01）**：在 `index.css` 中补齐 `::-moz-range-track` 与 `::-moz-range-thumb`，确保 Firefox 与 Webkit 均呈现 1px 超细音轨与微圆点；
+  - **高刷鼠标 rAF 帧合并防抖（PERF-03）**：全局光标跟随器采用 `requestAnimationFrame` 合并高频硬件中断，高回报率设备下避免主线程多余重绘；
+  - **浏览器标题动态更新（UI-03）**：标签页标题自动与当前选中的歌手英文名实时同步；
 * **着色器平滑插值**：Fragment Shader 中动态插值 `uTheme` 标量（$0.0 \sim 1.0$）：
 
 | 材质主题 | 初始状态 | 代码值 | 视觉特征与着色公式 | 适用场景 |

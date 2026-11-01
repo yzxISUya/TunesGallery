@@ -164,8 +164,9 @@ export function loadArtistReliefMaps(reliefDir: string): Promise<ReliefMaps> {
     const { wallNormal, vein } = getSharedWallMaps(512);
 
     // Compute native aspect ratio from loaded texture dimensions
-    const width = (normalTex.image as HTMLImageElement)?.naturalWidth || 2048;
-    const height = (normalTex.image as HTMLImageElement)?.naturalHeight || 1154;
+    const img = normalTex.image as { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number } | undefined;
+    const width = img?.naturalWidth || img?.width || 2048;
+    const height = img?.naturalHeight || img?.height || 1154;
     const aspect = width / height;
 
     return {
@@ -178,6 +179,10 @@ export function loadArtistReliefMaps(reliefDir: string): Promise<ReliefMaps> {
     };
   })();
 
+  // Do not poison the cache if texture loading fails (network error, offline, etc.)
+  promise.catch(() => {
+    reliefCache.delete(reliefDir);
+  });
   reliefCache.set(reliefDir, promise);
   return promise;
 }

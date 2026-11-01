@@ -260,7 +260,14 @@ function SculpturalBasRelief({
 }: BasReliefSceneProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const shaderMatRef = useRef<THREE.ShaderMaterial>(null);
-  const { viewport } = useThree();
+  const { viewport, scene, gl } = useThree();
+
+  // Synchronize scene.background and gl clearColor when themeMode changes
+  useEffect(() => {
+    const clearHex = themeMode === 'alabaster' ? '#eae8e3' : '#0b0b0c';
+    gl.setClearColor(clearHex, 1);
+    scene.background = new THREE.Color(clearHex);
+  }, [themeMode, scene, gl]);
 
   // Preload all artists' relief textures in background on mount for 0ms horizontal switching
   useEffect(() => {
@@ -342,6 +349,14 @@ function SculpturalBasRelief({
     }),
     [placeholder, trailTexture]
   );
+
+  // Clean up WebGL data textures on component unmount
+  useEffect(() => {
+    return () => {
+      trailTexture.dispose();
+      placeholder.dispose();
+    };
+  }, [trailTexture, placeholder]);
 
   // Smoothly cross-slide & morph 3D portrait relief maps ONLY when portraitUrl actually changes
   useEffect(() => {
@@ -496,35 +511,49 @@ function SculpturalBasRelief({
     }
     pulsesRef.current = activePulses;
 
-    // 2. Update Asymmetric Reveal Field
+    // 2. Update Asymmetric Reveal Field (Optimized with early squared distance threshold)
     const attackRate = 14.0;
     const decayRate = 0.26;
     const cursorRadius = isPlaying ? 0.26 : 0.23;
+    const cursorRadiusSq = cursorRadius * cursorRadius;
+
+    const pulseData = activePulses.map((p) => ({
+      uvX: p.uvX,
+      uvY: p.uvY,
+      radius: p.radius,
+      radSq: p.radius * p.radius,
+      spatialIntensity: Math.sin((p.age / p.duration) * Math.PI) * p.intensity,
+    }));
 
     for (let y = 0; y < GRID_SIZE; y++) {
       const gv = y / (GRID_SIZE - 1);
+      const dy = gv - uvY;
+      const dy2 = dy * dy;
+
       for (let x = 0; x < GRID_SIZE; x++) {
         const gu = x / (GRID_SIZE - 1);
         const idx = y * GRID_SIZE + x;
 
         const dx = (gu - uvX) * planeAspect;
-        const dy = gv - uvY;
-        const dist = Math.sqrt(dx * dx + dy * dy);
+        const d2 = dx * dx + dy2;
         let targetVal = 0.0;
-        if (dist < cursorRadius) {
+
+        if (d2 < cursorRadiusSq) {
+          const dist = Math.sqrt(d2);
           const t = 1.0 - dist / cursorRadius;
           targetVal = t * t * (3.0 - 2.0 * t);
         }
 
-        for (const p of activePulses) {
-          const pdx = (gu - p.uvX) * planeAspect;
-          const pdy = gv - p.uvY;
-          const pDist = Math.sqrt(pdx * pdx + pdy * pdy);
-          if (pDist < p.radius) {
-            const pt = 1.0 - pDist / p.radius;
+        for (let i = 0; i < pulseData.length; i++) {
+          const item = pulseData[i];
+          const pdx = (gu - item.uvX) * planeAspect;
+          const pdy = gv - item.uvY;
+          const pd2 = pdx * pdx + pdy * pdy;
+          if (pd2 < item.radSq) {
+            const pDist = Math.sqrt(pd2);
+            const pt = 1.0 - pDist / item.radius;
             const pSpatial = pt * pt * (3.0 - 2.0 * pt);
-            const pTimeEnv = Math.sin((p.age / p.duration) * Math.PI);
-            const pVal = pSpatial * pTimeEnv * p.intensity;
+            const pVal = pSpatial * item.spatialIntensity;
             if (pVal > targetVal) {
               targetVal = pVal;
             }
@@ -597,8 +626,8 @@ function SculpturalBasRelief({
   });
 
   return (
-    <mesh ref={meshRef} position={[0, 0, 0]}>
-      <planeGeometry args={[planeWidth, planeHeight, 320, 210]} />
+    <mesh ref={meshRef} position={[0, 0, 0]} scale={[planeWidth, planeHeight, 1]}>
+      <planeGeometry args={[1, 1, 320, 210]} />
       <shaderMaterial
         ref={shaderMatRef}
         vertexShader={VERTEX_SHADER}

@@ -63,6 +63,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                       isActivePlaying={isActivePlaying}
                       onSelect={() => onSelectTrack(track)}
                       aspectClass="aspect-[16/10]"
+                      isLight={isLight}
                     />
                     <div className="mt-8 flex flex-col md:flex-row md:items-start justify-between gap-6">
                       <div>
@@ -132,6 +133,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                       isActivePlaying={isActivePlaying}
                       onSelect={() => onSelectTrack(track)}
                       aspectClass={layoutMode === 'right-portrait' ? 'aspect-[5/4]' : 'aspect-[16/10]'}
+                      isLight={isLight}
                     />
                   </div>
                 </>
@@ -153,6 +155,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                       isActivePlaying={isActivePlaying}
                       onSelect={() => onSelectTrack(track)}
                       aspectClass="aspect-[16/10]"
+                      isLight={isLight}
                     />
                     <div className="mt-5">
                       <h3
@@ -209,6 +212,7 @@ interface ArtworkFrameProps {
   isActivePlaying: boolean;
   onSelect: () => void;
   aspectClass: string;
+  isLight: boolean;
 }
 
 const ArtworkFrame: React.FC<ArtworkFrameProps> = ({
@@ -217,17 +221,28 @@ const ArtworkFrame: React.FC<ArtworkFrameProps> = ({
   isActivePlaying,
   onSelect,
   aspectClass,
+  isLight,
 }) => {
   return (
     <div
       onClick={onSelect}
-      className={`group/art relative w-full ${aspectClass} overflow-hidden cursor-pointer bg-[#141416] transition-transform duration-1000 ease-out hover:scale-[1.012] ${
-        isCurrent ? 'ring-1 ring-[#e2cfb0]/50 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.65)]' : 'shadow-[0_20px_50px_-20px_rgba(0,0,0,0.45)]'
+      className={`group/art relative w-full ${aspectClass} overflow-hidden cursor-pointer transition-transform duration-1000 ease-out hover:scale-[1.012] ${
+        isLight ? 'bg-[#d8d5ce]' : 'bg-[#141416]'
+      } ${
+        isCurrent
+          ? isLight
+            ? 'ring-1 ring-[#141414]/35 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.22)]'
+            : 'ring-1 ring-[#e2cfb0]/50 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.65)]'
+          : isLight
+            ? 'shadow-[0_20px_50px_-20px_rgba(0,0,0,0.14)]'
+            : 'shadow-[0_20px_50px_-20px_rgba(0,0,0,0.45)]'
       }`}
     >
       <img
         src={track.coverUrl}
         alt={track.title}
+        loading="lazy"
+        decoding="async"
         className={`w-full h-full object-cover transition-transform duration-[1400ms] ease-out ${
           isActivePlaying ? 'scale-105' : 'group-hover/art:scale-105'
         }`}
