@@ -1,4 +1,4 @@
-import React, { useRef, useState, useLayoutEffect, useEffect } from 'react';
+import React from 'react';
 import { ArtistProfile, Track } from '../data/tracks';
 import { ThemeMode } from './BasReliefCanvas';
 
@@ -56,51 +56,23 @@ export const Navbar: React.FC<NavbarProps> = ({
   const textColor = isLight ? 'text-[#161616]' : 'text-[#eae6df]';
   const mutedColor = isLight ? 'text-[#161616]/45' : 'text-[#eae6df]/42';
 
-  const railRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [indicatorStyle, setIndicatorStyle] = useState<{ left: number; width: number }>({
-    left: 0,
-    width: 0,
-  });
-
   const activeIdx = artists.findIndex((a) => a.id === activeArtist.id);
-
-  // Measure active artist tab for GPU-accelerated translate3d sliding indicator
-  const updateIndicator = () => {
-    const activeEl = itemRefs.current[activeArtist.id];
-    const railEl = railRef.current;
-    if (activeEl && railEl) {
-      setIndicatorStyle({
-        left: activeEl.offsetLeft,
-        width: activeEl.offsetWidth,
-      });
-    }
-  };
-
-  useLayoutEffect(() => {
-    updateIndicator();
-  }, [activeArtist.id]);
-
-  useEffect(() => {
-    window.addEventListener('resize', updateIndicator);
-    return () => window.removeEventListener('resize', updateIndicator);
-  }, [activeArtist.id]);
 
   return (
     <>
-      {/* Top Bar: Left/Center Architectural Exhibition Rail + Right Minimalist Studio Controls */}
+      {/* Top Bar: Left Minimalist Pure-Text Sliding Window + Right Minimalist Studio Controls */}
       <header
-        className={`fixed top-0 inset-x-0 z-50 px-6 md:px-12 py-6 flex items-center justify-between pointer-events-none transition-colors duration-500 ${textColor}`}
+        className={`fixed top-0 inset-x-0 z-50 px-5 sm:px-6 md:px-12 py-4 md:py-6 flex items-center justify-between pointer-events-none transition-colors duration-500 ${textColor}`}
       >
-        {/* Top Architectural Horizontal Artist Switcher (兼具性能与美感的展厅级横向滑轨) */}
-        <div className="pointer-events-auto flex items-center gap-2.5 sm:gap-4">
-          {/* Left Magnetic Circular Arrow */}
+        {/* Minimalist Pure-Text Artist Sliding Window (全局无框纯文字滑动窗口) */}
+        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2">
+          {/* Left Arrow Button (极简纯净无框微箭头) */}
           <button
             onClick={() => onCycleArtist(-1)}
-            className={`group relative w-7 h-7 rounded-full border flex items-center justify-center transition-all duration-500 cursor-pointer ${
+            className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
               isLight
-                ? 'border-[#161616]/15 hover:border-[#161616]/60 hover:bg-[#161616]/5'
-                : 'border-[#eae6df]/15 hover:border-[#e5d3b3]/60 hover:bg-[#eae6df]/5'
+                ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
+                : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
             }`}
             title="上一位歌手 (←)"
             aria-label="Previous Artist"
@@ -108,130 +80,72 @@ export const Navbar: React.FC<NavbarProps> = ({
             <svg
               viewBox="0 0 16 16"
               fill="none"
-              className="w-3 h-3 transition-transform duration-500 ease-out group-hover:-translate-x-0.5"
+              className="w-3.5 h-3.5 transition-transform duration-300 hover:-translate-x-0.5"
             >
               <path
                 d="M10 3.5L5.5 8L10 12.5"
                 stroke="currentColor"
-                strokeWidth="1.2"
+                strokeWidth="1.25"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
             </svg>
           </button>
 
-          {/* Horizontal Gallery Track with GPU translate3d Sliding Frame */}
+          {/* Fixed-Width Sliding Viewport with bilateral gradient fade masks */}
           <div
-            ref={railRef}
-            className={`relative flex items-center px-1.5 py-1 rounded-full border backdrop-blur-md transition-colors duration-500 ${
-              isLight
-                ? 'bg-[#dcdad5]/45 border-[#161616]/10'
-                : 'bg-[#0e0e10]/55 border-[#eae6df]/10 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.6)]'
-            }`}
+            className="relative overflow-hidden w-32 sm:w-40 md:w-48 h-7 flex items-center select-none"
+            style={{
+              maskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
+              WebkitMaskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
+            }}
           >
-            {/* GPU-Composited Sliding Capsule & Golden Architectural Underline */}
+            {/* GPU-Accelerated Horizontal Track (translate3d by -activeIdx * 100%) */}
             <div
-              className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-full transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
+              className="flex items-center w-full h-full transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
               style={{
-                width: `${indicatorStyle.width}px`,
-                transform: `translate3d(${indicatorStyle.left}px, 0, 0)`,
+                transform: `translate3d(-${activeIdx * 100}%, 0, 0)`,
               }}
             >
-              {/* Soft inner pill highlight */}
-              <div
-                className={`w-full h-full rounded-full transition-colors duration-500 ${
-                  isLight
-                    ? 'bg-[#161616]/[0.07] border border-[#161616]/15'
-                    : 'bg-[#eae6df]/[0.07] border border-[#e5d3b3]/25 shadow-[inset_0_1px_8px_rgba(229,211,179,0.08)]'
-                }`}
-              />
-              {/* Luminous golden baseline bar */}
-              <span
-                className={`absolute -bottom-[1px] left-4 right-4 h-[1.5px] rounded-full transition-all duration-700 ${
-                  isLight
-                    ? 'bg-[#161616]/80'
-                    : 'bg-gradient-to-r from-transparent via-[#e5d3b3] to-transparent shadow-[0_0_10px_#e5d3b3]'
-                } ${isTransitioning ? 'scale-x-110 opacity-100' : 'scale-x-100 opacity-90'}`}
-              />
-            </div>
-
-            {artists.map((artist, idx) => {
-              const isSelected = artist.id === activeArtist.id;
-              return (
-                <React.Fragment key={artist.id}>
-                  <button
-                    ref={(el) => {
-                      itemRefs.current[artist.id] = el;
+              {artists.map((artist) => {
+                const isSelected = artist.id === activeArtist.id;
+                return (
+                  <div
+                    key={artist.id}
+                    className="w-full shrink-0 flex items-center justify-center text-center cursor-pointer px-1"
+                    onClick={() => {
+                      if (!isSelected) {
+                        onSelectArtist(artist.id);
+                      } else {
+                        onCycleArtist(1);
+                      }
                     }}
-                    onClick={() => onSelectArtist(artist.id)}
-                    className={`group relative z-10 flex items-baseline gap-2 px-3.5 sm:px-4 py-1.5 rounded-full transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer select-none ${
-                      isSelected ? 'opacity-100' : `${mutedColor} hover:opacity-80`
-                    }`}
+                    title={`切换歌手 · ${artist.name}`}
                   >
-                    {/* Roman Hall Number */}
                     <span
-                      className={`font-serif-display italic text-[11px] tracking-widest transition-all duration-500 ${
+                      className={`font-serif-display text-[13px] sm:text-sm md:text-[15px] tracking-[0.24em] uppercase font-light whitespace-nowrap transition-all duration-500 ${
                         isSelected
                           ? isLight
-                            ? 'text-[#161616] opacity-90'
-                            : 'text-[#e5d3b3] opacity-95'
-                          : 'opacity-50'
+                            ? `text-[#161616] ${isTransitioning ? 'opacity-70 scale-95' : 'opacity-100 scale-100'} font-normal`
+                            : `text-[#f5efe6] ${isTransitioning ? 'opacity-70 scale-95' : 'opacity-100 scale-100'} font-normal`
+                          : `${mutedColor} scale-90`
                       }`}
                     >
-                      {artist.roman}.
-                    </span>
-
-                    {/* Artist Chinese Name */}
-                    <span
-                      className={`font-serif-display text-sm sm:text-[15px] tracking-[0.08em] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                        isSelected ? 'translate-x-0 font-normal' : 'group-hover:translate-x-0.5'
-                      }`}
-                    >
-                      {artist.name}
-                    </span>
-
-                    {/* Artist English Name */}
-                    <span className="hidden md:inline-block text-[10px] tracking-[0.2em] uppercase opacity-65">
                       {artist.englishName}
                     </span>
-
-                    {/* Constant-width Track Count Badge (prevents layout width shift mid-slide) */}
-                    <span
-                      className={`hidden lg:inline-flex items-center transition-opacity duration-500 ml-1 ${
-                        isSelected ? 'opacity-55' : 'opacity-25'
-                      }`}
-                    >
-                      <span className="text-[9px] tracking-[0.16em] uppercase whitespace-nowrap border-l border-current/25 pl-2">
-                        {String(artist.tracks.length).padStart(2, '0')} 首
-                      </span>
-                    </span>
-                  </button>
-
-                  {/* Animated Horizontal Light Bridge between Artists */}
-                  {idx < artists.length - 1 && (
-                    <div className="relative w-6 sm:w-10 h-[1px] mx-0.5 overflow-hidden bg-current/15 self-center shrink-0">
-                      <span
-                        className={`absolute top-0 bottom-0 w-1/2 rounded-full transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
-                          isLight ? 'bg-[#161616]/70' : 'bg-[#e5d3b3] shadow-[0_0_6px_#e5d3b3]'
-                        }`}
-                        style={{
-                          transform: `translate3d(${activeIdx > idx ? '100%' : '0%'}, 0, 0)`,
-                        }}
-                      />
-                    </div>
-                  )}
-                </React.Fragment>
-              );
-            })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Right Magnetic Circular Arrow */}
+          {/* Right Arrow Button (极简纯净无框微箭头) */}
           <button
             onClick={() => onCycleArtist(1)}
-            className={`group relative w-7 h-7 rounded-full border flex items-center justify-center transition-all duration-500 cursor-pointer ${
+            className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
               isLight
-                ? 'border-[#161616]/15 hover:border-[#161616]/60 hover:bg-[#161616]/5'
-                : 'border-[#eae6df]/15 hover:border-[#e5d3b3]/60 hover:bg-[#eae6df]/5'
+                ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
+                : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
             }`}
             title="下一位歌手 (→)"
             aria-label="Next Artist"
@@ -239,12 +153,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             <svg
               viewBox="0 0 16 16"
               fill="none"
-              className="w-3 h-3 transition-transform duration-500 ease-out group-hover:translate-x-0.5"
+              className="w-3.5 h-3.5 transition-transform duration-300 hover:translate-x-0.5"
             >
               <path
                 d="M6 3.5L10.5 8L6 12.5"
                 stroke="currentColor"
-                strokeWidth="1.2"
+                strokeWidth="1.25"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -306,28 +220,106 @@ export const Navbar: React.FC<NavbarProps> = ({
             : 'opacity-0 pointer-events-none'
         }`}
       >
-        {/* Horizontal Artist Switcher inside Index Overlay */}
-        <div className="flex items-center gap-6 mb-7">
-          {artists.map((artist) => {
-            const isSelected = artist.id === activeArtist.id;
-            return (
-              <button
-                key={artist.id}
-                onClick={() => onSelectArtist(artist.id)}
-                className={`text-xs tracking-[0.24em] uppercase pb-1 border-b transition-all duration-500 cursor-pointer ${
-                  isSelected
-                    ? isLight
-                      ? 'text-[#161616] border-[#161616]/80'
-                      : 'text-[#f5efe6] border-[#e5d3b3]/80'
-                    : isLight
-                      ? 'text-[#161616]/40 border-transparent hover:text-[#161616]/80'
-                      : 'text-[#eae6df]/40 border-transparent hover:text-[#eae6df]/75'
-                }`}
-              >
-                {artist.roman}. {artist.name} · {artist.englishName}
-              </button>
-            );
-          })}
+        {/* Horizontal Artist Sliding Window inside Index Overlay */}
+        <div className="flex items-center gap-2 mb-6">
+          {/* Left Arrow Button */}
+          <button
+            onClick={() => onCycleArtist(-1)}
+            className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+              isLight
+                ? 'hover:bg-[#161616]/5 text-[#161616]/40 hover:text-[#161616]'
+                : 'hover:bg-[#eae6df]/10 text-[#eae6df]/40 hover:text-[#eae6df]'
+            }`}
+            title="上一位歌手 (←)"
+            aria-label="Previous Artist in Index"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              className="w-3.5 h-3.5 transition-transform duration-300 hover:-translate-x-0.5"
+            >
+              <path
+                d="M10 3.5L5.5 8L10 12.5"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+
+          {/* Fixed-Width Sliding Window Viewport with bilateral soft edge fading */}
+          <div
+            className="relative overflow-hidden w-44 sm:w-52 md:w-60 h-8 flex items-center select-none"
+            style={{
+              maskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
+              WebkitMaskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
+            }}
+          >
+            {/* GPU-Accelerated Horizontal Track */}
+            <div
+              className="flex items-center w-full h-full transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
+              style={{
+                transform: `translate3d(-${activeIdx * 100}%, 0, 0)`,
+              }}
+            >
+              {artists.map((artist) => {
+                const isSelected = artist.id === activeArtist.id;
+                return (
+                  <div
+                    key={artist.id}
+                    className="w-full shrink-0 flex items-center justify-center text-center cursor-pointer px-2"
+                    onClick={() => {
+                      if (!isSelected) {
+                        onSelectArtist(artist.id);
+                      } else {
+                        onCycleArtist(1);
+                      }
+                    }}
+                    title={`切换歌手 · ${artist.name}`}
+                  >
+                    <span
+                      className={`font-serif-display text-sm sm:text-[15px] md:text-base tracking-[0.24em] uppercase font-light whitespace-nowrap transition-all duration-500 ${
+                        isSelected
+                          ? isLight
+                            ? 'text-[#161616] opacity-100 font-normal scale-100'
+                            : 'text-[#f5efe6] opacity-100 font-normal scale-100'
+                          : `${mutedColor} scale-90`
+                      }`}
+                    >
+                      {artist.roman}. {artist.englishName}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right Arrow Button */}
+          <button
+            onClick={() => onCycleArtist(1)}
+            className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+              isLight
+                ? 'hover:bg-[#161616]/5 text-[#161616]/40 hover:text-[#161616]'
+                : 'hover:bg-[#eae6df]/10 text-[#eae6df]/40 hover:text-[#eae6df]'
+            }`}
+            title="下一位歌手 (→)"
+            aria-label="Next Artist in Index"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              className="w-3.5 h-3.5 transition-transform duration-300 hover:translate-x-0.5"
+            >
+              <path
+                d="M6 3.5L10.5 8L6 12.5"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
         </div>
 
         <p

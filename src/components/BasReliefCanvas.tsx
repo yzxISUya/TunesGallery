@@ -401,7 +401,7 @@ function SculpturalBasRelief({
             uvY: focusY,
             age: 0.4,
             duration: 4.6,
-            radius: 0.28,
+            radius: 0.14,
             intensity: 0.92,
           },
           {
@@ -409,7 +409,7 @@ function SculpturalBasRelief({
             uvY: secY,
             age: 0.15,
             duration: 4.3,
-            radius: 0.24,
+            radius: 0.12,
             intensity: 0.78,
           },
         ];
@@ -472,7 +472,7 @@ function SculpturalBasRelief({
           uvY: hy + (Math.random() - 0.5) * 0.08,
           age: 0,
           duration: 2.2 + Math.random() * 2.2,
-          radius: 0.22 + Math.random() * 0.06,
+          radius: 0.11 + Math.random() * 0.03,
           intensity: 0.72 + Math.random() * 0.18,
         });
 
