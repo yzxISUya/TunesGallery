@@ -24,6 +24,7 @@ export function App() {
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
   const [isSplashComplete, setIsSplashComplete] = useState<boolean>(false);
   const [isSplashRevealing, setIsSplashRevealing] = useState<boolean>(false);
+  const [isHeroIconVisible, setIsHeroIconVisible] = useState<boolean>(false);
 
   // Freeze scrolling while splash animation is running
   useEffect(() => {
@@ -395,7 +396,7 @@ export function App() {
               className="md:col-start-1 md:col-span-4 flex items-center gap-5 will-change-transform"
               style={getSlideStyle(0, 32)}
             >
-              <CrestIcon id="hero-crest-icon" className={`h-7 sm:h-12 w-auto shrink-0 transition-opacity duration-300 ${isSplashComplete ? 'opacity-100' : 'opacity-0'}`} />
+              <CrestIcon id="hero-crest-icon" className={`h-7 sm:h-12 w-auto shrink-0 ${isHeroIconVisible || isSplashComplete ? 'opacity-100' : 'opacity-0'}`} />
               <span className="font-serif-display text-xs md:text-[13px] tracking-[0.28em] uppercase">
                 {activeArtist.shortBrand}
               </span>
@@ -495,6 +496,7 @@ export function App() {
         <SplashScreen
           onComplete={() => setIsSplashComplete(true)}
           onRevealStart={() => setIsSplashRevealing(true)}
+          onLanding={() => setIsHeroIconVisible(true)}
         />
       )}
     </div>
