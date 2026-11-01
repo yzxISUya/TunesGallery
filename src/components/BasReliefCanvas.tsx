@@ -512,9 +512,9 @@ function SculpturalBasRelief({
     pulsesRef.current = activePulses;
 
     // 2. Update Asymmetric Reveal Field (Optimized with early squared distance threshold)
-    const attackRate = 14.0;
+    const attackRate = 12.0;
     const decayRate = 0.26;
-    const cursorRadius = isPlaying ? 0.26 : 0.23;
+    const cursorRadius = isPlaying ? 0.24 : 0.20;
     const cursorRadiusSq = cursorRadius * cursorRadius;
 
     const pulseData = activePulses.map((p) => ({
