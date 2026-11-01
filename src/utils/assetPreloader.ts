@@ -70,11 +70,15 @@ export function preloadCoreAssets(onProgress?: PreloadProgressCallback): Promise
         run: preloadFonts,
       },
       {
-        weight: 45,
+        weight: 35,
         run: () => loadArtistReliefMaps(firstArtist.reliefDir).then(() => {}).catch(() => {}),
       },
       {
-        weight: 25,
+        weight: 15,
+        run: () => preloadImage('/textures/plaster-grain.jpg'),
+      },
+      {
+        weight: 20,
         run: () => preloadImage(firstArtist.portraitUrl),
       },
       {

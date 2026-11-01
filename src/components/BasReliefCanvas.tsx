@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { loadArtistReliefMaps } from '../utils/proceduralRelief';
+import { loadArtistReliefMaps, getSharedMicroPlasterTexture } from '../utils/proceduralRelief';
 import { artists } from '../data/tracks';
 
 export type ThemeMode = 'obsidian' | 'alabaster';
@@ -101,6 +101,11 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uCavityMap;
   uniform sampler2D uPrevCavityMap;
   uniform sampler2D uTrailMap;
+  uniform sampler2D uMicroPlasterMap;
+  uniform float uMicroScale;
+  uniform float uMicroNormalStrength;
+  uniform float uMicroAlbedoStrength;
+  uniform float uPlaneAspect;
   uniform vec3 uLightPos;
   uniform vec3 uPulseLightPos;
   uniform float uPulseStrength;
@@ -148,7 +153,26 @@ const FRAGMENT_SHADER = /* glsl */ `
     ));
 
     vec3 blendedN = mix(wallN, portraitN, reveal);
-    vec3 normal = normalize(vec3(blendedN.xy * mix(0.8, 1.55, reveal), blendedN.z));
+
+    // Square isotropic micro-grain UV coordinates based on screen aspect
+    vec2 microUv = vUv * vec2(uPlaneAspect * uMicroScale, uMicroScale);
+    float rawMicro = texture2D(uMicroPlasterMap, microUv).r;
+    // Remap raw compressed [0.72, 0.98] texture into full dynamic [0.0, 1.0] range
+    float microGrain = clamp((rawMicro - 0.72) / 0.26, 0.0, 1.0);
+
+    // High-precision 2-tap finite difference for micro-normal gradient
+    float eps = 0.0035;
+    float rawR = texture2D(uMicroPlasterMap, microUv + vec2(eps, 0.0)).r;
+    float rawU = texture2D(uMicroPlasterMap, microUv + vec2(0.0, eps)).r;
+    float mR = clamp((rawR - 0.72) / 0.26, 0.0, 1.0);
+    float mU = clamp((rawU - 0.72) / 0.26, 0.0, 1.0);
+    vec2 microGrad = vec2(microGrain - mR, microGrain - mU) * 32.0;
+
+    // Micro plaster grain normal perturbation (reoriented blending)
+    // Both uncarved stone wall (0.85) and carved portrait (1.15) carry tactile grain
+    float microWeight = mix(0.85, 1.15, reveal);
+    vec3 perturbedN = vec3(blendedN.xy * mix(0.8, 1.55, reveal) + microGrad * (uMicroNormalStrength * microWeight), blendedN.z);
+    vec3 normal = normalize(perturbedN);
 
     // Primary 3D Flashlight vector from surface to cursor point light
     vec3 lightVec = uLightPos - vWorldPos;
@@ -201,32 +225,50 @@ const FRAGMENT_SHADER = /* glsl */ `
     // =========================================================================
     // MODE A: OBSIDIAN DARK MARBLE (Faithful to immersive-g.com/the-studio/)
     // =========================================================================
-    vec3 darkWall = vec3(0.028, 0.028, 0.030);
-    vec3 sculptedStone = mix(darkWall, vec3(0.175, 0.165, 0.152), height * 0.85 + vein * 0.18 * reveal);
+    // Mineral speckles & grain on dark marble
+    float darkMicro = 0.85 + 0.30 * microGrain;
+    vec3 darkWall = vec3(0.026, 0.026, 0.028) * darkMicro;
+    vec3 sculptedStone = mix(darkWall, vec3(0.185, 0.172, 0.158), height * 0.85 + vein * 0.18 * reveal) * darkMicro;
+
+    // Mineral crystalline glint under specular highlight
+    float mineralGlint = 0.65 + 0.70 * pow(microGrain, 2.2);
 
     vec3 darkLit = darkWall * 0.75;
+    // Torch illuminates dark stone wall even before full relief displacement
+    float wallDarkTorch = max(dot(normal, lightDir), 0.0) * directTorch * 0.045;
+    darkLit += wallDarkTorch;
+
     darkLit += sculptedStone * (keyDiff * 0.58 + (diff + pulseDiff * 0.7) * 0.82) * reveal * (0.42 + 0.58 * torchFalloff);
-    darkLit += vec3(0.45, 0.40, 0.34) * spec * reveal * torchFalloff * (0.4 + edgeSlope * 0.6);
+    darkLit += vec3(0.48, 0.42, 0.36) * spec * (0.35 + 0.65 * reveal) * torchFalloff * (0.35 + edgeSlope * 0.65) * mineralGlint;
 
     // Subtle golden kintsugi crack glow under cursor, active random swell, or horizontal transition wave
     float crackMask = pow(vein, 2.8) * max(max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7), vWaveSweep * 0.9) * reveal;
     vec3 crackGlow = vec3(1.0, 0.82, 0.52) * crackMask * (0.65 + uIsPlaying * 0.35);
 
-    vec3 finalDark = clamp(darkLit + crackGlow, 0.02, 0.46);
+    vec3 finalDark = clamp(darkLit + crackGlow, 0.018, 0.52);
 
     // =========================================================================
     // MODE B: ALABASTER PLASTER (Faithful to immersive-g.com Home Page)
     // =========================================================================
-    vec3 plasterAlbedo = vec3(0.79, 0.786, 0.776);
+    // Micro-grain absorption: micro-pores absorb light, raised chalk grains reflect
+    float microModulation = (microGrain - 0.5) * uMicroAlbedoStrength;
+    vec3 plasterAlbedo = vec3(0.79, 0.786, 0.776) * (1.0 + microModulation);
+
     float baseNdotL = 0.64;
-    float slopeDelta = ((keyDiff - baseNdotL) * 0.68 + (diff + pulseDiff * 0.6 - 0.5) * 0.42 * torchFalloff) * reveal;
+    // Shading on the stone wall even when unrevealed, plus heightened sculptural relief when revealed
+    float wallSlope = (keyDiff - baseNdotL) * 0.45;
+    float sculptSlope = ((keyDiff - baseNdotL) * 0.68 + (diff + pulseDiff * 0.6 - 0.5) * 0.55 * torchFalloff);
+    float slopeDelta = mix(wallSlope, sculptSlope, reveal);
     float shadowDarkening = (1.0 - selfShadow) * 0.38 * reveal;
 
-    float sculpturalLuminance = 1.0 + slopeDelta - shadowDarkening;
-    vec3 plasterLit = plasterAlbedo * sculpturalLuminance;
-    plasterLit += vec3(0.035, 0.028, -0.01) * reveal * edgeSlope * torchFalloff;
+    // Flashlight softly glazes the stone wall even outside full relief reveal
+    float wallTorchLuminance = max(dot(normal, lightDir), 0.0) * directTorch * 0.18;
 
-    vec3 finalLight = clamp(plasterLit, 0.44, 0.92);
+    float sculpturalLuminance = 1.0 + slopeDelta - shadowDarkening + wallTorchLuminance;
+    vec3 plasterLit = plasterAlbedo * sculpturalLuminance;
+    plasterLit += vec3(0.045, 0.036, -0.01) * edgeSlope * (0.35 + 0.65 * reveal) * torchFalloff;
+
+    vec3 finalLight = clamp(plasterLit, 0.36, 0.98);
 
     vec3 color = mix(finalDark, finalLight, uTheme);
     gl_FragColor = vec4(color, 1.0);
@@ -322,6 +364,7 @@ function SculpturalBasRelief({
   hotspotsRef.current = hotspots;
 
   const placeholder = useMemo(() => createPlaceholderTexture(), []);
+  const microPlasterTexture = useMemo(() => getSharedMicroPlasterTexture(), []);
 
   const uniforms = useMemo(
     () => ({
@@ -335,6 +378,10 @@ function SculpturalBasRelief({
       uVeinMap: { value: placeholder },
       uPrevVeinMap: { value: placeholder },
       uTrailMap: { value: trailTexture },
+      uMicroPlasterMap: { value: microPlasterTexture },
+      uMicroScale: { value: 6.5 },
+      uMicroNormalStrength: { value: 0.38 },
+      uMicroAlbedoStrength: { value: 0.28 },
       uLightPos: { value: new THREE.Vector3(0, 0.2, 1.15) },
       uPulseLightPos: { value: new THREE.Vector3(0, 0, 1.25) },
       uPulseStrength: { value: 0.0 },
@@ -347,7 +394,7 @@ function SculpturalBasRelief({
       uArtistMix: { value: 1.0 },
       uSlideDir: { value: 1.0 },
     }),
-    [placeholder, trailTexture]
+    [placeholder, trailTexture, microPlasterTexture]
   );
 
   // Clean up WebGL data textures on component unmount

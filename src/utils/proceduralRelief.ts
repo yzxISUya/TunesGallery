@@ -125,6 +125,40 @@ function getSharedWallMaps(size = 512): { wallNormal: THREE.DataTexture; vein: T
   return sharedWallCache;
 }
 
+// Global shared micro-plaster texture singleton (loaded once, shared across all artist scenes)
+let sharedMicroPlasterCache: THREE.Texture | null = null;
+
+export function getSharedMicroPlasterTexture(): THREE.Texture {
+  if (sharedMicroPlasterCache) return sharedMicroPlasterCache;
+
+  const tex = textureLoader.load(
+    '/textures/plaster-grain.jpg',
+    (loadedTex) => {
+      loadedTex.wrapS = THREE.RepeatWrapping;
+      loadedTex.wrapT = THREE.RepeatWrapping;
+      loadedTex.minFilter = THREE.LinearMipmapLinearFilter;
+      loadedTex.magFilter = THREE.LinearFilter;
+      loadedTex.generateMipmaps = true;
+      loadedTex.anisotropy = 4;
+      loadedTex.needsUpdate = true;
+    },
+    undefined,
+    () => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+    }
+  );
+
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+
+  sharedMicroPlasterCache = tex;
+  return sharedMicroPlasterCache;
+}
+
 const textureLoader = new THREE.TextureLoader();
 const reliefCache = new Map<string, Promise<ReliefMaps>>();
 

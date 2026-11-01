@@ -152,6 +152,9 @@
 | **软阴影强度下限** | `src/components/BasReliefCanvas.tsx` (L181) | `0.32` | `0.20 ~ 0.50` | 最深自阴影的亮度下限。减小阴影更浓黑对比强烈，增大阴影更柔和透亮 |
 | **微观凹槽 AO 浓度** | `src/components/BasReliefCanvas.tsx` (L183) | `0.72 + 0.28 * cavity` | 权重可微调 | 控制 `cavity.png` 对瞳孔、发丝深缝的暗化程度。增大让眼神瞳仁更黑 |
 | **金缮裂纹微光强度** | `src/components/BasReliefCanvas.tsx` (L211) | `pow(vein, 2.8)` | `pow(vein, 2.0 ~ 3.5)` | 暗曜主题下金色裂纹的粗细与显现门槛。指数越大裂纹越纤细，越小越密集 |
+| **微观石膏平铺倍率 (uMicroScale)** | `src/components/BasReliefCanvas.tsx` (L360) | `7.2` | `5.0 ~ 12.0` | 控制微观石膏孔隙与颗粒在屏幕空间的平铺频率。越大颗粒越细密粉质，越小越粗粝 |
+| **微观法线扰动幅度 (uMicroNormalStrength)** | `src/components/BasReliefCanvas.tsx` (L361) | `0.12` | `0.06 ~ 0.22` | 微观凹凸法线对光影受光的倾斜影响。越大石膏微孔阴影越明显，越小越细腻光滑 |
+| **微观反照率明暗反差 (uMicroAlbedoStrength)** | `src/components/BasReliefCanvas.tsx` (L362) | `0.16` | `0.08 ~ 0.25` | 白石膏模式下微孔隙对漫反射基色的吸收幅度。数值越大粉末孔洞反差越强 |
 
 ---
 
