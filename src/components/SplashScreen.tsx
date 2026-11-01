@@ -264,19 +264,19 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           style={signatureStyle}
           className="text-[#141414] cursor-pointer flex items-center justify-center"
         >
-          <CrestIcon className="h-20 sm:h-28 md:h-42 w-auto text-[#141414]" />
+          <CrestIcon className="h-24 sm:h-32 md:h-54 w-auto text-[#141414]" />
         </div>
 
         {/* 极简发丝级进度条 */}
         <div
-          className="absolute top-1/2 mt-16 sm:mt-22 flex flex-col items-center transition-opacity"
+          className="absolute top-1/2 mt-16 sm:mt-30 flex flex-col items-center transition-opacity"
           style={{
             opacity: showProgress ? 1 : 0,
             transitionDuration: `${SPLASH_CONFIG.PROGRESS_FADE_OUT_MS}ms`,
             pointerEvents: 'none',
           }}
         >
-          <div className="w-44 sm:w-82 h-[1.5px] bg-[#141414]/12 rounded-full overflow-hidden">
+          <div className="w-44 sm:w-84 h-[1.5px] bg-[#141414]/12 rounded-full overflow-hidden">
             <div
               className="h-full bg-[#141414] rounded-full transition-all duration-75 ease-out"
               style={{

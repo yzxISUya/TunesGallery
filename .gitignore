@@ -46,5 +46,9 @@ test-results/
 teach/
 .obsidian/
 note/
+# Offline tools & temporary vector assets
+scripts/trace_signature.py
+scripts/signature.svg
+
 __pycache__/
 *.pyc

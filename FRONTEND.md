@@ -69,7 +69,7 @@
 
 ### 3.1 顶部导航栏（`src/components/Navbar.tsx`）
 * **左上角品牌标语与个性签名**：
-  - 核心标识由几何盾徽升级为**艺术家个性手书签名（`SignatureIcon` / `CrestIcon`）**，采用贝塞尔平滑双网格拓扑矢量化（`viewBox="0 0 790 376"`），完美继承 `fill="currentColor"`；
+  - 核心标识由几何盾徽升级为**艺术家个性手书签名（`SignatureIcon` / `CrestIcon`）**，采用亚像素 Marching Squares 轮廓提取 + Schneider 三次贝塞尔拟合矢量化（`viewBox="0 0 801 492"`），100% 还原手书艺术签名的行笔转折、收笔锋芒与自然比例，完美继承 `fill="currentColor"`；
   - 罗马数字与艺术家名牌（如 `NOCTURNE ARCHIVE · EASON CHAN`），附带当前曲目数指示；
 * **左侧极简纯文字滑动窗口（Minimalist Pure-Text Sliding Window）**：
   - **彻底废除厚重包裹**：全端（Desktop & Mobile）完全移除外层胶囊背景、边框、毛玻璃底板与歌手间的连接线；
