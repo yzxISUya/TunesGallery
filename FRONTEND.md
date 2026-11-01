@@ -53,7 +53,6 @@
 │ Layer 2: 滚动内容流 (Relative, pointer-events-auto)         │
 │   - 首屏留白与浮雕探照提示器                                │
 │   - 12 列非对称曲目画廊流 (TrackList)                       │
-│   - 幕间哲理诗意乐评引言 (Interlude Quotes)                 │
 │   - 底部致敬与版权信息 (Footer)                             │
 ├─────────────────────────────────────────────────────────────┤
 │ Layer 1: 底层 3D WebGL 视口 (Fixed inset-0, z-0)            │

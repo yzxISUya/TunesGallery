@@ -29,7 +29,6 @@ export interface ArtistProfile {
   baselineSubtitle: string;
   heroStatement: string;
   anthologyHeadline: string;
-  interludeQuote: string;
   hotspots: Array<[number, number]>;
   tracks: Track[];
 }
@@ -797,8 +796,6 @@ export const artists: ArtistProfile[] = [
       'Transcend anything heard or felt before by carving ten timeless melodies of Eason Chan into light and stone.',
     anthologyHeadline:
       'Ten timeless recordings by Eason Chan, preserved in light and carved relief — where every lyric lingers like chisel marks in stone.',
-    interludeQuote:
-      '“明年今日，未见你一年，谁舍得改变——那些被刻进浮雕的旋律，在每次微光亮起时重新呼吸”',
     hotspots: [
       [0.51, 0.62], // Eyes & brow bridge
       [0.48, 0.22], // Wristwatch & crossed hands
@@ -825,8 +822,6 @@ export const artists: ArtistProfile[] = [
       'Where city fables and unspoken tenderness are sculpted into eternal relief — five iconic chapters of Kay Tse.',
     anthologyHeadline:
       'Five essential recordings by Kay Tse, capturing the grace of farewells and urban poetry in luminous bas-relief.',
-    interludeQuote:
-      '“忘掉种过的花，重新的出发——当旧街化作浮雕的纹理，唯有歌声在微光中永不拆迁”',
     hotspots: [
       [0.53, 0.70], // Kay's eyes & brow
       [0.53, 0.58], // Lips & cheekbones
@@ -851,8 +846,6 @@ export const artists: ArtistProfile[] = [
       'Sculpting midnight soul and modern romance into luminous relief — five signature compositions by AGA.',
     anthologyHeadline:
       'Five soulful singer-songwriter chapters by AGA Kong, where nocturnal R&B grooves meet timeless stone relief.',
-    interludeQuote:
-      '“圆是美满，完是欠缺——在微光掠过石刻的刹那，每一个单数灵魂都找到了共鸣的回响”',
     hotspots: [
       [0.52, 0.60], // AGA's eyes & brow bridge
       [0.52, 0.46], // Smile & cheekbones

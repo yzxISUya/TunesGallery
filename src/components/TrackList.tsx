@@ -24,8 +24,6 @@ export const TrackList: React.FC<TrackListProps> = ({
   const secondaryText = isLight ? 'text-[#141414]/68' : 'text-[#eae6df]/68';
   const mutedText = isLight ? 'text-[#141414]/45' : 'text-[#eae6df]/42';
 
-  const interludeIndex = Math.max(1, Math.floor(tracks.length / 2) - 1);
-
   return (
     <section id="collection-section" className="relative z-10 w-full px-6 md:px-16 lg:px-24 pb-48">
       {/* Editorial Intro Statement (mirrors Immersive Garden's "Our approach" centered serif block) */}
@@ -42,7 +40,7 @@ export const TrackList: React.FC<TrackListProps> = ({
 
       {/* Asymmetric Gallery Stream (Mirrors Immersive Garden's 12-column staggered project blocks) */}
       <div className="max-w-[1380px] mx-auto space-y-40 md:space-y-56">
-        {tracks.map((track, idx) => {
+        {tracks.map((track) => {
           const isCurrent = currentTrack.id === track.id;
           const isActivePlaying = isCurrent && isPlaying;
           const layoutMode = track.layout;
@@ -187,17 +185,6 @@ export const TrackList: React.FC<TrackListProps> = ({
                 </>
               )}
 
-              {/* Interlude Poetic Quote midway through the artist's anthology */}
-              {idx === interludeIndex && (
-                <div className="md:col-span-12 pt-28 pb-12 text-center max-w-3xl mx-auto">
-                  <p className={`text-xs tracking-[0.28em] uppercase mb-4 ${mutedText}`}>
-                    INTERLUDE · 岁月回响
-                  </p>
-                  <p className={`font-serif-display text-2xl md:text-4xl italic leading-relaxed ${primaryText}`}>
-                    {artist.interludeQuote}
-                  </p>
-                </div>
-              )}
             </article>
           );
         })}
