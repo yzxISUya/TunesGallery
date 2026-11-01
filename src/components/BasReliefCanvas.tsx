@@ -307,6 +307,7 @@ function SculpturalBasRelief({
   const lastHotspotIdxRef = useRef<number>(-1);
   const transitionProgressRef = useRef<number>(1.0);
   const activePortraitUrlRef = useRef<string>('');
+  const isInitialThemeMountRef = useRef<boolean>(true);
   const slideDirectionRef = useRef<-1 | 1>(slideDirection);
   const hotspotsRef = useRef<Array<[number, number]>>(hotspots);
 
@@ -331,7 +332,7 @@ function SculpturalBasRelief({
       uPulseLightPos: { value: new THREE.Vector3(0, 0, 1.25) },
       uPulseStrength: { value: 0.0 },
       uMouseUv: { value: new THREE.Vector2(0.5, 0.6) },
-      uTheme: { value: 0.0 },
+      uTheme: { value: themeMode === 'alabaster' ? 1.0 : 0.0 },
       uIsPlaying: { value: 0.0 },
       uPlaneAspect: { value: 1.5 },
       uImageAspect: { value: 1.5 },
@@ -552,11 +553,13 @@ function SculpturalBasRelief({
 
     if (shaderMatRef.current) {
       const u = shaderMatRef.current.uniforms;
-      u.uTheme.value = THREE.MathUtils.lerp(
-        u.uTheme.value,
-        themeMode === 'alabaster' ? 1.0 : 0.0,
-        dt * 4.5
-      );
+      const targetTheme = themeMode === 'alabaster' ? 1.0 : 0.0;
+      if (isInitialThemeMountRef.current) {
+        u.uTheme.value = targetTheme;
+        isInitialThemeMountRef.current = false;
+      } else {
+        u.uTheme.value = THREE.MathUtils.lerp(u.uTheme.value, targetTheme, dt * 4.5);
+      }
       u.uIsPlaying.value = THREE.MathUtils.lerp(u.uIsPlaying.value, isPlaying ? 1.0 : 0.0, dt * 4);
       u.uPlaneAspect.value = planeAspect;
       u.uArtistMix.value = easedArtistMix;
@@ -618,7 +621,7 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
   return (
     <div
       className={`fixed inset-0 z-0 pointer-events-none select-none overflow-hidden transition-colors duration-700 ${
-        themeMode === 'alabaster' ? 'bg-[#cbc9c4]' : 'bg-[#09090a]'
+        themeMode === 'alabaster' ? 'bg-[#eae8e3]' : 'bg-[#0b0b0c]'
       }`}
     >
       <Canvas
@@ -626,7 +629,13 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
         camera={{ position: [0, 0, 4.2], fov: 40, near: 0.1, far: 25 }}
         gl={{
           antialias: true,
+          alpha: true,
           powerPreference: 'high-performance',
+        }}
+        onCreated={({ gl, scene }) => {
+          const clearHex = themeMode === 'alabaster' ? '#eae8e3' : '#0b0b0c';
+          gl.setClearColor(clearHex, 1);
+          scene.background = new THREE.Color(clearHex);
         }}
       >
         <SculpturalBasRelief

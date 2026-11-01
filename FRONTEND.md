@@ -111,7 +111,11 @@
 
 ## 4. 双材质主题系统（Theme System）
 
-项目初始（默认）主题为 **Alabaster Plaster（白石膏）**。用户可通过右上角主题开关在两种顶级材质间平滑切换，Fragment Shader 中动态插值 `uTheme` 标量（$0.0 \sim 1.0$）：
+项目初始（默认）主题为 **Alabaster Plaster（白石膏）**。
+* **DOM 与类名全局联动**：
+  - `index.html` 静态模板初始设为 `<html lang="zh-CN" class="light">` 与 `<body class="bg-[#eae8e3] text-[#141414] ...">`；
+  - `src/App.tsx` 中的 `useEffect` 动态监听 `themeMode`，实时在 `document.documentElement.classList` 中切换 `light` 与 `dark` 类，并同步设置 `backgroundColor`，杜绝任何首屏闪烁或弹性边界底色穿帮；
+* **着色器平滑插值**：Fragment Shader 中动态插值 `uTheme` 标量（$0.0 \sim 1.0$）：
 
 | 材质主题 | 初始状态 | 代码值 | 视觉特征与着色公式 | 适用场景 |
 |---|---|---|---|---|
@@ -191,8 +195,9 @@
 | 参数项 | 所在文件及位置 | 默认值 | 推荐区间 | 作用与微调说明 |
 |---|---|---|---|---|
 | **默认初始主题** | `src/App.tsx` (L20) | `'alabaster'` | `'alabaster'` / `'obsidian'` | 应用启动加载时的初始石板材质 |
-| **暗曜黑底背景色** | `src/components/BasReliefCanvas.tsx` (L610) | `#09090a` | HEX 颜色 | 暗曜主题下网页与 WebGL 视口的纯黑大理石底色 |
-| **白石膏背景色** | `src/components/BasReliefCanvas.tsx` (L610) | `#cbc9c4` | HEX 颜色 | 白石膏主题下的背景米灰石膏原色 |
+| **暗曜黑底背景色** | `src/components/BasReliefCanvas.tsx` (L624) | `#0b0b0c` | HEX 颜色 | 暗曜主题下网页与 WebGL 视口的纯黑大理石底色 |
+| **白石膏背景色** | `src/components/BasReliefCanvas.tsx` (L624) | `#eae8e3` | HEX 颜色 | 白石膏主题下的背景温暖米灰石膏原色 (与 HTML/Body/Canvas 对齐) |
+| **uTheme 初始值** | `src/components/BasReliefCanvas.tsx` (L334) | `themeMode === 'alabaster' ? 1.0 : 0.0` | 0.0 / 1.0 | 着色器首帧初始材质标量，彻底消除首屏从黑到白的 1 秒过渡延迟 |
 | **暗曜大理石反照色** | `src/components/BasReliefCanvas.tsx` (L199) | `vec3(0.028, 0.028, 0.030)` | GLSL vec3 | 黑曜石基板受光后的环境反照率 |
 | **白石膏漫反射反照色** | `src/components/BasReliefCanvas.tsx` (L215) | `vec3(0.79, 0.786, 0.776)` | GLSL vec3 | 卢浮宫白石膏材质的基础固有色 |
 | **金缮裂纹高光色** | `src/components/BasReliefCanvas.tsx` (L208) | `vec3(0.82, 0.64, 0.38)` | GLSL vec3 | 鼠标照在黑色大理石裂纹上激发的古典真金微光色相 |

@@ -8,10 +8,15 @@
 
   html {
     font-family: var(--font-sans);
-    background-color: #0b0b0c;
-    color: #eae6df;
+    background-color: #eae8e3;
+    color: #141414;
     scroll-behavior: auto;
     scrollbar-width: none;
+  }
+
+  html.dark {
+    background-color: #0b0b0c;
+    color: #eae6df;
   }
 
   html::-webkit-scrollbar {

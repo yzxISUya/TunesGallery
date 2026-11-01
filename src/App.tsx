@@ -21,12 +21,16 @@ export function App() {
   const [ambientPulseEnabled, setAmbientPulseEnabled] = useState<boolean>(true);
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 
-  // Sync HTML/Body background color to prevent rubber-band bounce reveal artifacts
+  // Sync HTML/Body class and background color for light/dark theme parity
   useEffect(() => {
     if (themeMode === 'alabaster') {
+      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.add('light');
       document.documentElement.style.backgroundColor = '#eae8e3';
       document.documentElement.style.color = '#141414';
     } else {
+      document.documentElement.classList.remove('light');
+      document.documentElement.classList.add('dark');
       document.documentElement.style.backgroundColor = '#0b0b0c';
       document.documentElement.style.color = '#eae6df';
     }
