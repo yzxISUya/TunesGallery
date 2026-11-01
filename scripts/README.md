@@ -1,26 +1,22 @@
 # NOCTURNE ARCHIVE — 离线 3D 浮雕资产构建工具链
 
-本项目采用 **AI 空间法线 + 算法明暗刻痕 + 梯度域泊松积分** 的离线混合管线，预先烘焙超高精度的 3D 浅浮雕（Bas-Relief）贴图，彻底替代原先在前端主线程用 Canvas 2D 卷积计算的实时方案。
+本项目采用 **离线 AI 高度图 + 算法多尺度明暗微雕** 的混合烘焙管线，预先生成高精度的 3D 浅浮雕（Bas-Relief）生产贴图。
 
 ---
 
 ## 核心算法架构
 
-$$\nabla H_{\text{total}} = 0.5 \cdot \nabla H_{\text{AI 模型法线}} + 0.6 \cdot \nabla H_{\text{算法多尺度明暗}}$$
+$$H_{\text{total}}(x, y) = \left(1.0 \cdot H_{\text{AI}}(x, y) + 0.2 \cdot H_{\text{alg}}(x, y)\right) \cdot B_{\text{edge}}(x, y)$$
 
-1. **AI 空间法线（Marigold，权重 0.5）**：
-   - 提供真实的人体头骨、肩膀、手臂厚度与解剖学立体转折；
-   - 彻底避免传统算法中“深色衣服塌陷深坑”、“暗角背景鼓包”等缺陷。
-2. **算法明暗微雕注入（权重 0.6）**：
-   - 在眼球中央雕刻凹槽（Intaglio / Drill-hole），借助光影在石膏上形成墨色瞳仁，赋予眼神焦点与灵魂；
-   - 提拉眉弓毛流、双眼皮折痕与牛仔服/发丝的细腻针脚。
-3. **全局景深去倾斜与基底对齐（De-tilt & Elevation Alignment）**：
-   - 消除全身大倾斜趋势，防止后退区域（如肩膀下段）陷落到石板基底下方；
-   - 边缘施加优雅的古典石雕倒角，平滑入墙。
-4. **真实峰值曲率（Zero Plateau 零削顶）**：
-   - 摒弃硬性百分位数截断，保留鼻尖、下巴顶点的自然球状圆弧曲线。
-5. **16-bit RG 浮点打包**：
-   - 高度拆分存入标准 PNG 的 R（高位）和 G（低位）通道，Shader 还原精度高达 65,536 阶，位移极其丝滑。
+1. **离线 AI 高度图（`public/relief/<artist>/height.png`，权重 1.0）**：
+   - 直接由离线深度/浮雕模型生成并放入对应歌手目录，提供精准的人像解剖体积、五官起伏与前景轮廓掩膜。
+2. **算法多尺度明暗微雕注入（权重 0.2）**：
+   - 基于原图的三尺度高斯差分（Fine / Mid / Macro），在瞳孔中央、眉弓毛流、衣纹褶皱处补充高频雕刻纹理与内雕凹槽（Intaglio）。
+3. **边缘柔和倒角与真实峰值曲率（Zero-Plateau）**：
+   - 从 AI 高度图提取干净轮廓并施加柔和边缘倒角（Edge Bevel），使浮雕外沿平滑沉入石墙基底；
+   - 采用 1px 均值滤波后的真实极值进行归一化，避免百分位数硬截断削平鼻尖与下巴。
+4. **16-bit RG 浮点打包**：
+   - 高度拆分存入标准 PNG 的 R（高 8 位）和 G（低 8 位）通道，WebGL Shader 解码还原 65,536 阶精度，彻底消除位移阶梯波纹。
 
 ---
 
@@ -28,44 +24,26 @@ $$\nabla H_{\text{total}} = 0.5 \cdot \nabla H_{\text{AI 模型法线}} + 0.6 \c
 
 ```text
 scripts/
-├── build_artist_relief.ps1   # 【主入口】一键全自动拉取推理 + 烘焙生产贴图
-├── bake_artist.py            # 核心烘焙器（纯 Python + numpy + PIL，零新依赖）
-├── relief_lib.py             # 数学工具库（泊松 FFT 解法器、高斯模糊、法线与打光计算）
-├── fetch_models.ps1          # Hugging Face ZeroGPU API 客户端（curl 驱动）
-└── README.md                 # 说明文档
+├── bake_artist.py   # 核心混合烘焙器（纯 Python + numpy + PIL，零外部重依赖）
+├── relief_lib.py    # 浮雕数学工具库（分离式快速滤波、法线生成、16-bit PNG 打包）
+└── README.md        # 说明文档
 ```
 
 ---
 
 ## 快速使用
 
-### 1. 配置 Hugging Face Token（可选）
-如果需要调用在线模型 API 推理新图像，请在终端配置 token：
-```powershell
-$env:HF_TOKEN = "your_hf_token_here"
-```
+1. 将离线生成的歌手高度图放入 `public/relief/<artist>/height.png`，人像原图放入 `public/images/<artist>-portrait.jpg`。
+2. 一键烘焙全部歌手（默认权重 `--w_ai 1.0 --w_alg 0.2`）：
+   ```bash
+   python scripts/bake_artist.py
+   ```
+3. 或单独烘焙指定歌手并自定义参数：
+   ```bash
+   python scripts/bake_artist.py eason --w_ai 1.0 --w_alg 0.2
+   ```
 
-### 2. 为新歌手一键生成浮雕贴图
-运行 PowerShell 脚本：
-```powershell
-.\scripts\build_artist_relief.ps1 -Artist "eason" -Image "public/images/eason-portrait.jpg"
-```
-
-脚本将自动执行：
-1. 调用 Sapiens2 Matting 获取高精人像透明度遮罩；
-2. 调用 Marigold 获取高精表面法线数组；
-3. 执行泊松梯度域融合与浮雕压缩；
-4. 自动生成并输出三张生产级贴图到 `public/relief/<artist>/`：
-   - `height_rg16.png`：16-bit 打包高度图
-   - `normal.png`：2048px 高清切线空间法线图
-   - `cavity.png`：微观凹槽环境光遮蔽（AO）贴图
-
----
-
-## 纯本地重新烘焙（已有中间数据）
-
-如果已拥有 `matting/*.npy` 和 `normals/*.npy`（保存在 `.cache/<artist>/` 或临时目录），可直接运行 Python 烘焙器微调参数：
-
-```bash
-python scripts/bake_artist.py eason public/images/eason-portrait.jpg scripts/.cache/eason public/relief/eason --w_ai 0.5 --w_alg 0.6
-```
+脚本将自动在 `public/relief/<artist>/` 下生成三张运行时贴图：
+- `height_rg16.png`：16-bit RG 通道打包高度图
+- `normal.png`：2048px 高清切线空间法线图
+- `cavity.png`：微观凹槽环境光遮蔽（AO）贴图

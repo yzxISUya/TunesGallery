@@ -2,7 +2,7 @@
 
 - **3D 人像浅浮雕动态揭示（Portrait Bas-Relief Reveal）**：
   - 基于 Three.js + React Three Fiber + 自定义 GLSL Shader 构建。
-  - 将人像照片自动重建为多尺度雕塑高度场（Macro 轮廓底座 + Mid 面部体积 + Fine 微雕细节与暗部纹理提拉），并与石墙基底法线分离。
+  - 采用离线 AI 高度图（权重 `1.0`）与多尺度明暗微雕算法（权重 `0.2`）融合烘焙为 16-bit 雕塑高度场与高精法线贴图，并与石墙基底法线分离。
   - **局部手电筒探照与轨迹唤醒**：远离鼠标的区域高度严格归零（呈现平整无痕的石墙基底），唯有鼠标探照及短尾迹划过之处，人像浮雕与高度场光线步进软阴影（Raymarched Self-Shadow）才从石墙中局部浮现。
   - 支持 **Obsidian Marble（暗曜裂纹大理石）** 与 **Alabaster Plaster（卢浮宫哑光白石膏）** 双材质主题实时切换。
 - **不对称交错画廊排版 & 平滑滚动**：
@@ -16,15 +16,14 @@
 ├── public/
 │   ├── audio/                  # 本地收藏的 MP3 音频文件
 │   ├── images/                 # 人像摄影原图
-│   └── relief/                 # 离线预烘焙的 16-bit 浅浮雕与高精法线贴图
-│       ├── eason/              # height_rg16.png, normal.png, cavity.png
+│   └── relief/                 # 离线 AI 高度图与预烘焙的 16-bit 浅浮雕贴图
+│       ├── eason/              # height.png, height_rg16.png, normal.png, cavity.png
 │       ├── kaytse/
 │       └── aga/
-├── scripts/                    # 离线 3D 浮雕资产构建工具链 (AI 法线 + 算法刻痕 + 泊松积分)
-│   ├── build_artist_relief.ps1 # 一键拉取推理 + 烘焙生产贴图入口
-│   ├── bake_artist.py          # 核心梯度域泊松烘焙器 (零新依赖)
+├── scripts/                    # 离线 3D 浮雕资产构建工具链 (AI 高度图 + 算法微雕混合烘焙)
+│   ├── bake_artist.py          # 核心高度域融合烘焙器 (1.0 * AI + 0.2 * Alg)
 │   ├── relief_lib.py           # 浮雕数学与图像处理库
-│   └── fetch_models.ps1        # Hugging Face ZeroGPU API 客户端
+│   └── README.md               # 构建说明文档
 ├── src/
 │   ├── components/
 │   │   ├── BasReliefCanvas.tsx # 全屏 WebGL 3D 浮雕与自定义 GLSL 光影 Shader (16-bit 实时解码)

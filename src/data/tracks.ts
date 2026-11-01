@@ -838,7 +838,7 @@ export const artists: ArtistProfile[] = [
     name: 'AGA',
     englishName: 'AGA KONG',
     shortBrand: 'THE VOICE OF DREAMS · AGA',
-    portraitUrl: '/images/aga-portrait.jpg',
+    portraitUrl: '/images/aga-portrait.png',
     reliefDir: '/relief/aga',
     eraSpan: '2014 — 2020',
     baselineSubtitle: 'Soulful urban R&B & nocturnal melodies',
@@ -847,12 +847,12 @@ export const artists: ArtistProfile[] = [
     anthologyHeadline:
       'Five soulful singer-songwriter chapters by AGA Kong, where nocturnal R&B grooves meet timeless stone relief.',
     hotspots: [
-      [0.52, 0.60], // AGA's eyes & brow bridge
-      [0.52, 0.46], // Smile & cheekbones
-      [0.51, 0.22], // Hand & fluffy cuff under chin
-      [0.37, 0.48], // Left flowing hair waves
-      [0.68, 0.22], // Bare right shoulder & collarbone
-      [0.48, 0.77], // Fedora hat arch
+      [0.51, 0.69], // AGA's eyes & brow bridge
+      [0.52, 0.56], // Lips & cheekbones
+      [0.44, 0.34], // Bare shoulder & hair lock
+      [0.35, 0.56], // Left wind-swept hair waves
+      [0.58, 0.38], // Right flowing hair waves
+      [0.43, 0.14], // White jacket folds
     ],
     tracks: agaTracks,
   },
