@@ -20,8 +20,10 @@ interface NavbarProps {
   onSelectTrackFromMenu: (track: Track) => void;
 }
 
-export const CrestIcon: React.FC<{ className?: string }> = ({ className = 'h-5 w-auto' }) => (
+export const CrestIcon: React.FC<{ className?: string; id?: string; style?: React.CSSProperties }> = ({ className = 'h-5 w-auto', id, style }) => (
   <svg
+    id={id}
+    style={style}
     viewBox="0 0 790 376"
     fill="currentColor"
     fillRule="evenodd"

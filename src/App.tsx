@@ -6,6 +6,7 @@ import { Navbar, CrestIcon } from './components/Navbar';
 import { TrackList } from './components/TrackList';
 import { PlayerBar } from './components/PlayerBar';
 import { CurvedScrollbar } from './components/CurvedScrollbar';
+import { SplashScreen } from './components/SplashScreen';
 
 export function App() {
   const [activeArtist, setActiveArtist] = useState<ArtistProfile>(artists[0]);
@@ -21,6 +22,20 @@ export function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('alabaster');
   const [ambientPulseEnabled, setAmbientPulseEnabled] = useState<boolean>(true);
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
+  const [isSplashComplete, setIsSplashComplete] = useState<boolean>(false);
+  const [isSplashRevealing, setIsSplashRevealing] = useState<boolean>(false);
+
+  // Freeze scrolling while splash animation is running
+  useEffect(() => {
+    if (!isSplashComplete) {
+      lenisRef.current?.stop();
+      document.body.style.overflow = 'hidden';
+      window.scrollTo(0, 0);
+    } else {
+      lenisRef.current?.start();
+      document.body.style.overflow = '';
+    }
+  }, [isSplashComplete]);
 
   // Dynamic document title reflecting the active artist
   useEffect(() => {
@@ -324,7 +339,7 @@ export function App() {
         ref={cursorLabelRef}
         className="fixed top-0 left-0 z-30 pointer-events-none hidden md:flex flex-col gap-1 transition-opacity duration-500"
         style={{
-          opacity: scrollProgress < 0.12 ? 1 : 0,
+          opacity: (isSplashComplete || isSplashRevealing) && scrollProgress < 0.12 ? 1 : 0,
         }}
       >
         <span
@@ -338,6 +353,7 @@ export function App() {
       </div>
 
       {/* Top Architectural Horizontal Artist Switcher & Minimalist Studio Controls */}
+      <div className={`transition-opacity duration-700 ${isSplashComplete || isSplashRevealing ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
       <Navbar
         artists={artists}
         activeArtist={activeArtist}
@@ -357,6 +373,7 @@ export function App() {
         onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
         onSelectTrackFromMenu={handleSelectTrackFromMenu}
       />
+      </div>
 
       {/* Elegant Curved Gold S-Line Scrollbar */}
       <CurvedScrollbar
@@ -378,7 +395,7 @@ export function App() {
               className="md:col-start-1 md:col-span-4 flex items-center gap-5 will-change-transform"
               style={getSlideStyle(0, 32)}
             >
-              <CrestIcon className="h-7 sm:h-12 w-auto shrink-0" />
+              <CrestIcon id="hero-crest-icon" className={`h-7 sm:h-12 w-auto shrink-0 transition-opacity duration-300 ${isSplashComplete ? 'opacity-100' : 'opacity-0'}`} />
               <span className="font-serif-display text-xs md:text-[13px] tracking-[0.28em] uppercase">
                 {activeArtist.shortBrand}
               </span>
@@ -455,6 +472,7 @@ export function App() {
       </main>
 
       {/* Persistent Minimalist Bottom Bar */}
+      <div className={`transition-opacity duration-700 ${isSplashComplete || isSplashRevealing ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
       <PlayerBar
         currentTrack={currentTrack}
         isPlaying={isPlaying}
@@ -471,6 +489,14 @@ export function App() {
         onToggleMute={() => setIsMuted((prev) => !prev)}
         onOpenIndex={() => setIsMenuOpen(true)}
       />
+      </div>
+      {/* Luxury Editorial Opening Animation & Texture Preloader */}
+      {!isSplashComplete && (
+        <SplashScreen
+          onComplete={() => setIsSplashComplete(true)}
+          onRevealStart={() => setIsSplashRevealing(true)}
+        />
+      )}
     </div>
   );
 }
