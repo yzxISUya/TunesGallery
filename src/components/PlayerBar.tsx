@@ -2,6 +2,7 @@ import React from 'react';
 import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { Track } from '../data/tracks';
 import { ThemeMode } from './BasReliefCanvas';
+import { MaterialPreset, materials as defaultMaterials } from '../data/materials';
 
 interface PlayerBarProps {
   currentTrack: Track;
@@ -11,13 +12,16 @@ interface PlayerBarProps {
   volume: number;
   isMuted: boolean;
   themeMode: ThemeMode;
+  materials?: MaterialPreset[];
+  activeMaterial?: MaterialPreset;
+  onCycleMaterial?: (direction: -1 | 1) => void;
+  onSelectMaterial?: (materialId: string) => void;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
   onSeek: (time: number) => void;
   onVolumeChange: (val: number) => void;
   onToggleMute: () => void;
-  onOpenIndex: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -35,13 +39,16 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   volume,
   isMuted,
   themeMode,
+  materials,
+  activeMaterial,
+  onCycleMaterial,
+  onSelectMaterial,
   onTogglePlay,
   onPrev,
   onNext,
   onSeek,
   onVolumeChange,
   onToggleMute,
-  onOpenIndex,
 }) => {
   const isLight = themeMode === 'alabaster';
   const textColor = isLight ? 'text-[#141414]' : 'text-[#eae6df]';
@@ -50,30 +57,124 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
     ? 'from-[#cfceca]/95 via-[#cfceca]/75 to-transparent'
     : 'from-[#070708]/95 via-[#070708]/75 to-transparent';
 
+  const materialList = materials || defaultMaterials;
+  const currentMat = activeMaterial || materialList[0];
+  const activeMaterialIdx = Math.max(0, materialList.findIndex((m) => m.id === currentMat.id));
+
   return (
     <div
       className={`fixed bottom-0 left-0 right-0 z-40 px-8 md:px-12 pb-6 pt-10 bg-gradient-to-t ${barGradient} pointer-events-none transition-colors duration-500 ${textColor}`}
     >
       <div className="w-full flex flex-col md:flex-row items-center justify-between gap-4 pointer-events-auto">
-        {/* Bottom-Left: Immersive Garden Signature "See all tracks :" trigger */}
-        <div className="flex items-center justify-between w-full md:w-auto gap-8">
-          <button
-            onClick={onOpenIndex}
-            className="group flex items-center gap-3 text-[13px] tracking-[0.02em] cursor-pointer"
-          >
-            <span className="border-b border-transparent group-hover:border-current transition-all pb-0.5">
-              See all tracks
-            </span>
-            <span className={`font-serif-display text-sm ${mutedColor}`}>:</span>
-          </button>
+        {/* Bottom-Left: Minimalist Pure-Text Material Sliding Window (与左上角歌手窗口完全对称) */}
+        <div className="flex items-center justify-between w-full md:w-auto gap-4 sm:gap-6">
+          <div className="flex items-center gap-1 sm:gap-2">
+            {/* Left Arrow Button */}
+            <button
+              onClick={() => onCycleMaterial?.(-1)}
+              className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                isLight
+                  ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
+                  : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
+              }`}
+              title="上一款材质 (←)"
+              aria-label="Previous Material"
+            >
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                className="w-3.5 h-3.5 transition-transform duration-300 hover:-translate-x-0.5"
+              >
+                <path
+                  d="M10 3.5L5.5 8L10 12.5"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+
+            {/* Fixed-Width Sliding Viewport with bilateral gradient fade masks */}
+            <div
+              className="relative overflow-hidden w-36 sm:w-44 md:w-52 h-7 flex items-center select-none"
+              style={{
+                maskImage:
+                  'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
+                WebkitMaskImage:
+                  'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
+              }}
+            >
+              <div
+                className="flex items-center w-full h-full transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
+                style={{
+                  transform: `translate3d(-${activeMaterialIdx * 100}%, 0, 0)`,
+                }}
+              >
+                {materialList.map((mat, idx) => {
+                  const isActive = idx === activeMaterialIdx;
+                  return (
+                    <div
+                      key={mat.id}
+                      onClick={() => {
+                        if (!isActive) {
+                          onSelectMaterial?.(mat.id);
+                        } else {
+                          onCycleMaterial?.(1);
+                        }
+                      }}
+                      className="w-full shrink-0 flex items-center justify-center text-center cursor-pointer px-1"
+                      title={`切换石材材质 · ${mat.name}`}
+                    >
+                      <span
+                        className={`font-serif-display text-[12px] sm:text-[13px] tracking-[0.16em] uppercase whitespace-nowrap transition-all duration-500 ${
+                          isActive
+                            ? `${textColor} opacity-100 font-medium scale-100`
+                            : `${mutedColor} opacity-40 hover:opacity-80 scale-95`
+                        }`}
+                      >
+                        {mat.englishName}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right Arrow Button */}
+            <button
+              onClick={() => onCycleMaterial?.(1)}
+              className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                isLight
+                  ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
+                  : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
+              }`}
+              title="下一款材质 (→)"
+              aria-label="Next Material"
+            >
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                className="w-3.5 h-3.5 transition-transform duration-300 hover:translate-x-0.5"
+              >
+                <path
+                  d="M6 3.5L10.5 8L6 12.5"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
 
           {/* Mobile mini play toggle */}
           <button
             onClick={onTogglePlay}
-            className="md:hidden flex items-center gap-2 text-xs tracking-widest uppercase"
+            className="md:hidden flex items-center gap-2 text-xs tracking-widest uppercase ml-auto"
           >
             {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{currentTrack.title}</span>
+            <span className="truncate max-w-[120px]">{currentTrack.title}</span>
           </button>
         </div>
 

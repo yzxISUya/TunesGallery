@@ -14,7 +14,6 @@ interface NavbarProps {
   isMenuOpen: boolean;
   onSelectArtist: (artistId: string) => void;
   onCycleArtist: (direction: -1 | 1) => void;
-  onToggleTheme: () => void;
   onToggleAmbientPulse: () => void;
   onToggleMenu: () => void;
   onSelectTrackFromMenu: (track: Track) => void;
@@ -49,7 +48,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   isMenuOpen,
   onSelectArtist,
   onCycleArtist,
-  onToggleTheme,
   onToggleAmbientPulse,
   onToggleMenu,
   onSelectTrackFromMenu,
@@ -188,15 +186,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             />
             <span className="hidden sm:inline">Pulse {ambientPulseEnabled ? 'On' : 'Off'}</span>
-          </button>
-
-          {/* Material Theme Toggle */}
-          <button
-            onClick={onToggleTheme}
-            className={`hidden sm:inline-block text-[12px] tracking-[0.04em] hover:opacity-100 transition-opacity cursor-pointer ${mutedColor}`}
-            title="switch theme"
-          >
-            {themeMode === 'obsidian' ? 'Alabaster Plaster' : 'Obsidian Marble'}
           </button>
 
           {/* Studio Index Trigger */}

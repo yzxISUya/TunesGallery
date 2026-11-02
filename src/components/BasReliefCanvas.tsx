@@ -1,14 +1,17 @@
 import React, { useMemo, useRef, useEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { loadArtistReliefMaps, getSharedMicroPlasterTexture } from '../utils/proceduralRelief';
+import { loadArtistReliefMaps, getMaterialTexture } from '../utils/proceduralRelief';
 import { artists } from '../data/tracks';
+import { MaterialPreset, defaultMaterial, materials } from '../data/materials';
 
 export type ThemeMode = 'obsidian' | 'alabaster';
 
 interface BasReliefSceneProps {
   portraitUrl: string;
   slideDirection: -1 | 1;
+  activeMaterial?: MaterialPreset;
+  materialSlideDirection?: -1 | 1;
   hotspots: Array<[number, number]>;
   isPlaying: boolean;
   scrollProgress: number;
@@ -101,10 +104,22 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uCavityMap;
   uniform sampler2D uPrevCavityMap;
   uniform sampler2D uTrailMap;
-  uniform sampler2D uMicroPlasterMap;
-  uniform float uMicroScale;
-  uniform float uMicroNormalStrength;
-  uniform float uMicroAlbedoStrength;
+  uniform sampler2D uCurrMaterialMap;
+  uniform sampler2D uPrevMaterialMap;
+  uniform float uMaterialMix;
+  uniform float uMaterialSlideDir;
+  uniform float uCurrScale;
+  uniform float uPrevScale;
+  uniform float uCurrNormalStr;
+  uniform float uPrevNormalStr;
+  uniform float uCurrAlbedoStr;
+  uniform float uPrevAlbedoStr;
+  uniform float uCurrGlint;
+  uniform float uPrevGlint;
+  uniform vec2 uCurrContrast;
+  uniform vec2 uPrevContrast;
+  uniform vec3 uCurrBaseColor;
+  uniform vec3 uPrevBaseColor;
   uniform float uPlaneAspect;
   uniform vec3 uLightPos;
   uniform vec3 uPulseLightPos;
@@ -154,24 +169,60 @@ const FRAGMENT_SHADER = /* glsl */ `
 
     vec3 blendedN = mix(wallN, portraitN, reveal);
 
-    // Square isotropic micro-grain UV coordinates based on screen aspect
-    vec2 microUv = vUv * vec2(uPlaneAspect * uMicroScale, uMicroScale);
-    float rawMicro = texture2D(uMicroPlasterMap, microUv).r;
-    // Remap raw compressed [0.72, 0.98] texture into full dynamic [0.0, 1.0] range
-    float microGrain = clamp((rawMicro - 0.72) / 0.26, 0.0, 1.0);
+    // Square isotropic UV coordinates for current and previous materials
+    vec2 currMatUv = vUv * vec2(uPlaneAspect * uCurrScale, uCurrScale);
+    vec2 prevMatUv = vUv * vec2(uPlaneAspect * uPrevScale, uPrevScale);
 
-    // High-precision 2-tap finite difference for micro-normal gradient
+    // Sample real RGB stone textures
+    vec3 currTexRgb = texture2D(uCurrMaterialMap, currMatUv).rgb;
+    vec3 prevTexRgb = texture2D(uPrevMaterialMap, prevMatUv).rgb;
+
+    // Contrast-stretched luminance for surface relief slope calculation
+    float rawCurr = dot(currTexRgb, vec3(0.299, 0.587, 0.114));
+    float currGrain = clamp((rawCurr - uCurrContrast.x) / max(0.001, uCurrContrast.y - uCurrContrast.x), 0.0, 1.0);
+
+    // Finite difference gradient for current material
     float eps = 0.0035;
-    float rawR = texture2D(uMicroPlasterMap, microUv + vec2(eps, 0.0)).r;
-    float rawU = texture2D(uMicroPlasterMap, microUv + vec2(0.0, eps)).r;
-    float mR = clamp((rawR - 0.72) / 0.26, 0.0, 1.0);
-    float mU = clamp((rawU - 0.72) / 0.26, 0.0, 1.0);
-    vec2 microGrad = vec2(microGrain - mR, microGrain - mU) * 32.0;
+    float rawCurrR = dot(texture2D(uCurrMaterialMap, currMatUv + vec2(eps, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+    float rawCurrU = dot(texture2D(uCurrMaterialMap, currMatUv + vec2(0.0, eps)).rgb, vec3(0.299, 0.587, 0.114));
+    float currR = clamp((rawCurrR - uCurrContrast.x) / max(0.001, uCurrContrast.y - uCurrContrast.x), 0.0, 1.0);
+    float currU = clamp((rawCurrU - uCurrContrast.x) / max(0.001, uCurrContrast.y - uCurrContrast.x), 0.0, 1.0);
+    vec2 currGrad = vec2(currGrain - currR, currGrain - currU) * 32.0;
 
-    // Micro plaster grain normal perturbation (reoriented blending)
+    // Sample and contrast-stretch previous material
+    float rawPrev = dot(prevTexRgb, vec3(0.299, 0.587, 0.114));
+    float prevGrain = clamp((rawPrev - uPrevContrast.x) / max(0.001, uPrevContrast.y - uPrevContrast.x), 0.0, 1.0);
+
+    // Finite difference gradient for previous material
+    float rawPrevR = dot(texture2D(uPrevMaterialMap, prevMatUv + vec2(eps, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+    float rawPrevU = dot(texture2D(uPrevMaterialMap, prevMatUv + vec2(0.0, eps)).rgb, vec3(0.299, 0.587, 0.114));
+    float prevR = clamp((rawPrevR - uPrevContrast.x) / max(0.001, uPrevContrast.y - uPrevContrast.x), 0.0, 1.0);
+    float prevU = clamp((rawPrevU - uPrevContrast.x) / max(0.001, uPrevContrast.y - uPrevContrast.x), 0.0, 1.0);
+    vec2 prevGrad = vec2(prevGrain - prevR, prevGrain - prevU) * 32.0;
+
+    // Horizontal material recrystallization wave sweep
+    float matWaveCenter = uMaterialSlideDir > 0.0 ? (1.15 - uMaterialMix * 1.3) : (-0.15 + uMaterialMix * 1.3);
+    float matWaveDist = abs(vUv.x - matWaveCenter);
+    float matWaveEnvelope = sin(uMaterialMix * 3.14159265);
+    float matWaveBand = exp(-matWaveDist * matWaveDist * 24.0) * matWaveEnvelope;
+
+    float prevMatWeight = 1.0 - smoothstep(0.0, 0.72, uMaterialMix);
+    float currMatWeight = smoothstep(0.18, 1.0, uMaterialMix);
+
+    float microGrain = prevGrain * prevMatWeight + currGrain * currMatWeight;
+    vec2 microGrad = prevGrad * prevMatWeight + currGrad * currMatWeight;
+    float microNormalStr = mix(uPrevNormalStr, uCurrNormalStr, uMaterialMix);
+    float microAlbedoStr = mix(uPrevAlbedoStr, uCurrAlbedoStr, uMaterialMix);
+    float matGlint = mix(uPrevGlint, uCurrGlint, uMaterialMix);
+
+    // Dynamic stone base color and stone texture detail interpolation
+    vec3 blendedBaseColor = mix(uPrevBaseColor, uCurrBaseColor, uMaterialMix);
+    vec3 blendedTexColor = prevTexRgb * prevMatWeight + currTexRgb * currMatWeight;
+
+    // Micro grain normal perturbation (reoriented blending)
     // Both uncarved stone wall (0.85) and carved portrait (1.15) carry tactile grain
     float microWeight = mix(0.85, 1.15, reveal);
-    vec3 perturbedN = vec3(blendedN.xy * mix(0.8, 1.55, reveal) + microGrad * (uMicroNormalStrength * microWeight), blendedN.z);
+    vec3 perturbedN = vec3(blendedN.xy * mix(0.8, 1.55, reveal) + microGrad * (microNormalStr * microWeight), blendedN.z);
     vec3 normal = normalize(perturbedN);
 
     // Primary 3D Flashlight vector from surface to cursor point light
@@ -185,15 +236,17 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec3 pulseDir = normalize(pulseVec);
     float pulseFalloff = smoothstep(2.4, 0.2, pulseDist) * uPulseStrength;
 
-    // Torch falloff combines direct cursor proximity, lingering reveal glow, and horizontal transition wave
+    // Torch falloff combines direct cursor proximity, lingering reveal glow, horizontal artist wave, and horizontal material wave
     float directTorch = smoothstep(2.15, 0.15, dist);
-    float lingeringGlow = reveal * 0.68;
-    float torchFalloff = max(directTorch, max(lingeringGlow, max(pulseFalloff, vWaveSweep * 0.92)));
+    float torchFalloff = max(
+      max(directTorch, fieldVal * 0.95),
+      max(vWaveSweep * 0.9, matWaveBand * 0.95)
+    );
 
-    // Soft Heightfield Self-Shadowing along active light direction
-    vec2 lightDirUv = normalize(uMouseUv - vUv + vec2(0.0001));
+    // 5-tap Screen-Space Bas-Relief Raymarched Self-Shadowing along light direction
+    vec2 lightDirUv = normalize(lightVec.xy + vec2(0.001));
+    float stepSize = 0.012;
     float shadow = 0.0;
-    float stepSize = 0.0045;
     for (int i = 1; i <= 5; i++) {
       float fi = float(i);
       vec2 sampleUv = vPortraitUv + lightDirUv * (stepSize * fi);
@@ -223,15 +276,14 @@ const FRAGMENT_SHADER = /* glsl */ `
     float edgeSlope = clamp(length(normal.xy), 0.0, 1.0);
 
     // =========================================================================
-    // MODE A: OBSIDIAN DARK MARBLE (Faithful to immersive-g.com/the-studio/)
+    // MODE A: OBSIDIAN DARK MARBLE & RAW SANDSTONE (Faithful to nocturnal stones)
     // =========================================================================
-    // Mineral speckles & grain on dark marble
-    float darkMicro = 0.85 + 0.30 * microGrain;
-    vec3 darkWall = vec3(0.026, 0.026, 0.028) * darkMicro;
-    vec3 sculptedStone = mix(darkWall, vec3(0.185, 0.172, 0.158), height * 0.85 + vein * 0.18 * reveal) * darkMicro;
+    vec3 darkStoneAlbedo = blendedBaseColor * (0.85 + 0.35 * microGrain) + blendedTexColor * blendedTexColor * 0.45;
+    vec3 darkWall = darkStoneAlbedo;
+    vec3 sculptedStone = mix(darkWall, darkWall * 2.8 + vec3(0.16, 0.15, 0.14), height * 0.85 + vein * 0.18 * reveal);
 
     // Mineral crystalline glint under specular highlight
-    float mineralGlint = 0.65 + 0.70 * pow(microGrain, 2.2);
+    float mineralGlint = 0.65 + matGlint * pow(microGrain, 2.2);
 
     vec3 darkLit = darkWall * 0.75;
     // Torch illuminates dark stone wall even before full relief displacement
@@ -242,17 +294,16 @@ const FRAGMENT_SHADER = /* glsl */ `
     darkLit += vec3(0.48, 0.42, 0.36) * spec * (0.35 + 0.65 * reveal) * torchFalloff * (0.35 + edgeSlope * 0.65) * mineralGlint;
 
     // Subtle golden kintsugi crack glow under cursor, active random swell, or horizontal transition wave
-    float crackMask = pow(vein, 2.8) * max(max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7), vWaveSweep * 0.9) * reveal;
+    float crackMask = pow(vein, 2.8) * max(max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7), max(vWaveSweep * 0.9, matWaveBand * 0.95)) * reveal;
     vec3 crackGlow = vec3(1.0, 0.82, 0.52) * crackMask * (0.65 + uIsPlaying * 0.35);
 
-    vec3 finalDark = clamp(darkLit + crackGlow, 0.018, 0.52);
+    vec3 finalDark = clamp(darkLit + crackGlow, 0.012, 0.75);
 
     // =========================================================================
-    // MODE B: ALABASTER PLASTER (Faithful to immersive-g.com Home Page)
+    // MODE B: CARRARA MARBLE, ALABASTER PLASTER & TRAVERTINE STONE
     // =========================================================================
-    // Micro-grain absorption: micro-pores absorb light, raised chalk grains reflect
-    float microModulation = (microGrain - 0.5) * uMicroAlbedoStrength;
-    vec3 plasterAlbedo = vec3(0.79, 0.786, 0.776) * (1.0 + microModulation);
+    float microModulation = (microGrain - 0.5) * microAlbedoStr;
+    vec3 lightStoneAlbedo = blendedBaseColor * (0.80 + 0.20 * blendedTexColor) * (1.0 + microModulation);
 
     float baseNdotL = 0.64;
     // Shading on the stone wall even when unrevealed, plus heightened sculptural relief when revealed
@@ -265,10 +316,10 @@ const FRAGMENT_SHADER = /* glsl */ `
     float wallTorchLuminance = max(dot(normal, lightDir), 0.0) * directTorch * 0.18;
 
     float sculpturalLuminance = 1.0 + slopeDelta - shadowDarkening + wallTorchLuminance;
-    vec3 plasterLit = plasterAlbedo * sculpturalLuminance;
-    plasterLit += vec3(0.045, 0.036, -0.01) * edgeSlope * (0.35 + 0.65 * reveal) * torchFalloff;
+    vec3 lightLit = lightStoneAlbedo * sculpturalLuminance;
+    lightLit += vec3(0.045, 0.036, -0.01) * edgeSlope * (0.35 + 0.65 * reveal) * torchFalloff;
 
-    vec3 finalLight = clamp(plasterLit, 0.36, 0.98);
+    vec3 finalLight = clamp(lightLit, 0.18, 0.98);
 
     vec3 color = mix(finalDark, finalLight, uTheme);
     gl_FragColor = vec4(color, 1.0);
@@ -294,6 +345,8 @@ interface AutonomousPulse {
 function SculpturalBasRelief({
   portraitUrl,
   slideDirection,
+  activeMaterial = defaultMaterial,
+  materialSlideDirection = 1,
   hotspots,
   isPlaying,
   scrollProgress,
@@ -311,10 +364,13 @@ function SculpturalBasRelief({
     scene.background = new THREE.Color(clearHex);
   }, [themeMode, scene, gl]);
 
-  // Preload all artists' relief textures in background on mount for 0ms horizontal switching
+  // Preload all artists' relief textures and material textures in background on mount
   useEffect(() => {
     artists.forEach((artist) => {
       loadArtistReliefMaps(artist.reliefDir).catch(() => {});
+    });
+    materials.forEach((mat) => {
+      getMaterialTexture(mat.textureUrl);
     });
   }, []);
 
@@ -363,8 +419,16 @@ function SculpturalBasRelief({
   slideDirectionRef.current = slideDirection;
   hotspotsRef.current = hotspots;
 
+  const activeMaterialIdRef = useRef<string>(activeMaterial.id);
+  const materialTransitionProgressRef = useRef<number>(1.0);
+  const materialSlideDirectionRef = useRef<-1 | 1>(materialSlideDirection);
+  materialSlideDirectionRef.current = materialSlideDirection;
+
   const placeholder = useMemo(() => createPlaceholderTexture(), []);
-  const microPlasterTexture = useMemo(() => getSharedMicroPlasterTexture(), []);
+  const initialMatTexture = useMemo(
+    () => getMaterialTexture(defaultMaterial.textureUrl),
+    []
+  );
 
   const uniforms = useMemo(
     () => ({
@@ -378,15 +442,35 @@ function SculpturalBasRelief({
       uVeinMap: { value: placeholder },
       uPrevVeinMap: { value: placeholder },
       uTrailMap: { value: trailTexture },
-      uMicroPlasterMap: { value: microPlasterTexture },
-      uMicroScale: { value: 6.5 },
-      uMicroNormalStrength: { value: 0.38 },
-      uMicroAlbedoStrength: { value: 0.28 },
+      uCurrMaterialMap: { value: initialMatTexture },
+      uPrevMaterialMap: { value: initialMatTexture },
+      uMaterialMix: { value: 1.0 },
+      uMaterialSlideDir: { value: 1.0 },
+      uCurrScale: { value: defaultMaterial.scale },
+      uPrevScale: { value: defaultMaterial.scale },
+      uCurrNormalStr: { value: defaultMaterial.normalStrength },
+      uPrevNormalStr: { value: defaultMaterial.normalStrength },
+      uCurrAlbedoStr: { value: defaultMaterial.albedoStrength },
+      uPrevAlbedoStr: { value: defaultMaterial.albedoStrength },
+      uCurrGlint: { value: defaultMaterial.mineralGlint },
+      uPrevGlint: { value: defaultMaterial.mineralGlint },
+      uCurrContrast: {
+        value: new THREE.Vector2(defaultMaterial.contrastRange[0], defaultMaterial.contrastRange[1]),
+      },
+      uPrevContrast: {
+        value: new THREE.Vector2(defaultMaterial.contrastRange[0], defaultMaterial.contrastRange[1]),
+      },
+      uCurrBaseColor: {
+        value: new THREE.Vector3(...defaultMaterial.baseColor),
+      },
+      uPrevBaseColor: {
+        value: new THREE.Vector3(...defaultMaterial.baseColor),
+      },
       uLightPos: { value: new THREE.Vector3(0, 0.2, 1.15) },
       uPulseLightPos: { value: new THREE.Vector3(0, 0, 1.25) },
       uPulseStrength: { value: 0.0 },
       uMouseUv: { value: new THREE.Vector2(0.5, 0.6) },
-      uTheme: { value: themeMode === 'alabaster' ? 1.0 : 0.0 },
+      uTheme: { value: defaultMaterial.themeMode === 'alabaster' ? 1.0 : 0.0 },
       uIsPlaying: { value: 0.0 },
       uPlaneAspect: { value: 1.5 },
       uImageAspect: { value: 1.5 },
@@ -394,9 +478,8 @@ function SculpturalBasRelief({
       uArtistMix: { value: 1.0 },
       uSlideDir: { value: 1.0 },
     }),
-    [placeholder, trailTexture, microPlasterTexture]
+    [placeholder, trailTexture, initialMatTexture]
   );
-
   // Clean up WebGL data textures on component unmount
   useEffect(() => {
     return () => {
@@ -483,6 +566,38 @@ function SculpturalBasRelief({
     };
   }, [portraitUrl]);
 
+  // Smoothly cross-fade and recrystallize material maps when activeMaterial changes
+  useEffect(() => {
+    if (!shaderMatRef.current) return;
+    if (activeMaterial.id === activeMaterialIdRef.current) return;
+
+    const u = shaderMatRef.current.uniforms;
+    // Snapshot current active material values into Prev slot
+    u.uPrevMaterialMap.value = u.uCurrMaterialMap.value;
+    u.uPrevScale.value = u.uCurrScale.value;
+    u.uPrevNormalStr.value = u.uCurrNormalStr.value;
+    u.uPrevAlbedoStr.value = u.uCurrAlbedoStr.value;
+    u.uPrevGlint.value = u.uCurrGlint.value;
+    u.uPrevContrast.value.copy(u.uCurrContrast.value);
+    u.uPrevBaseColor.value.copy(u.uCurrBaseColor.value);
+
+    // Bind incoming material
+    const newTex = getMaterialTexture(activeMaterial.textureUrl);
+    u.uCurrMaterialMap.value = newTex;
+    u.uCurrScale.value = activeMaterial.scale;
+    u.uCurrNormalStr.value = activeMaterial.normalStrength;
+    u.uCurrAlbedoStr.value = activeMaterial.albedoStrength;
+    u.uCurrGlint.value = activeMaterial.mineralGlint;
+    u.uCurrContrast.value.set(activeMaterial.contrastRange[0], activeMaterial.contrastRange[1]);
+    u.uCurrBaseColor.value.set(...activeMaterial.baseColor);
+
+    u.uMaterialSlideDir.value = materialSlideDirection;
+    u.uMaterialMix.value = 0.0;
+    materialTransitionProgressRef.current = 0.0;
+    activeMaterialIdRef.current = activeMaterial.id;
+
+    shaderMatRef.current.needsUpdate = true;
+  }, [activeMaterial, materialSlideDirection]);
   const mouseTarget = useRef(new THREE.Vector2(0.0, 0.18));
   const smoothedMouse = useRef(new THREE.Vector2(0.0, 0.18));
 
@@ -515,6 +630,13 @@ function SculpturalBasRelief({
     }
     const rawT = transitionProgressRef.current;
     const easedArtistMix = 1.0 - Math.pow(1.0 - rawT, 3.2);
+
+    // Advance GPU Horizontal Material Recrystallization (duration ~ 1.0s with smooth ease-out)
+    if (materialTransitionProgressRef.current < 1.0) {
+      materialTransitionProgressRef.current = Math.min(1.0, materialTransitionProgressRef.current + dt * 1.0);
+    }
+    const rawMatT = materialTransitionProgressRef.current;
+    const easedMaterialMix = 1.0 - Math.pow(1.0 - rawMatT, 3.2);
 
     // 1. Manage Low-Frequency Autonomous Random Pulses (when enabled)
     let dominantPulse: AutonomousPulse | null = null;
@@ -639,6 +761,7 @@ function SculpturalBasRelief({
       u.uIsPlaying.value = THREE.MathUtils.lerp(u.uIsPlaying.value, isPlaying ? 1.0 : 0.0, dt * 4);
       u.uPlaneAspect.value = planeAspect;
       u.uArtistMix.value = easedArtistMix;
+      u.uMaterialMix.value = easedMaterialMix;
 
       const worldX = smoothedMouse.current.x * viewport.width * 0.52;
       const worldY = smoothedMouse.current.y * viewport.height * 0.52;
@@ -688,6 +811,8 @@ function SculpturalBasRelief({
 export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
   portraitUrl,
   slideDirection,
+  activeMaterial = defaultMaterial,
+  materialSlideDirection = 1,
   hotspots,
   isPlaying,
   scrollProgress,
@@ -717,6 +842,8 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
         <SculpturalBasRelief
           portraitUrl={portraitUrl}
           slideDirection={slideDirection}
+          activeMaterial={activeMaterial}
+          materialSlideDirection={materialSlideDirection}
           hotspots={hotspots}
           isPlaying={isPlaying}
           scrollProgress={scrollProgress}

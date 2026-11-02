@@ -7,10 +7,13 @@ import { TrackList } from './components/TrackList';
 import { PlayerBar } from './components/PlayerBar';
 import { CurvedScrollbar } from './components/CurvedScrollbar';
 import { SplashScreen } from './components/SplashScreen';
+import { materials, MaterialPreset, defaultMaterial } from './data/materials';
 
 export function App() {
   const [activeArtist, setActiveArtist] = useState<ArtistProfile>(artists[0]);
   const [slideDirection, setSlideDirection] = useState<-1 | 1>(1);
+  const [activeMaterial, setActiveMaterial] = useState<MaterialPreset>(defaultMaterial);
+  const [materialSlideDir, setMaterialSlideDir] = useState<-1 | 1>(1);
   const [isEntering, setIsEntering] = useState<boolean>(false);
   const [currentTrack, setCurrentTrack] = useState<Track>(artists[0].tracks[0]);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -50,11 +53,15 @@ export function App() {
       document.documentElement.classList.add('light');
       document.documentElement.style.backgroundColor = '#eae8e3';
       document.documentElement.style.color = '#141414';
+      document.body.style.backgroundColor = '#eae8e3';
+      document.body.style.color = '#141414';
     } else {
       document.documentElement.classList.remove('light');
       document.documentElement.classList.add('dark');
       document.documentElement.style.backgroundColor = '#0b0b0c';
       document.documentElement.style.color = '#eae6df';
+      document.body.style.backgroundColor = '#0b0b0c';
+      document.body.style.color = '#eae6df';
     }
   }, [themeMode]);
 
@@ -186,6 +193,33 @@ export function App() {
       triggerArtistTransition(artists[nextIndex], direction);
     },
     [activeArtist.id, triggerArtistTransition]
+  );
+
+  const handleSelectMaterial = useCallback(
+    (materialId: string) => {
+      const targetIdx = materials.findIndex((m) => m.id === materialId);
+      const currentIdx = materials.findIndex((m) => m.id === activeMaterial.id);
+      if (targetIdx < 0 || targetIdx === currentIdx) return;
+
+      const dir: -1 | 1 = targetIdx > currentIdx ? 1 : -1;
+      setMaterialSlideDir(dir);
+      const nextMat = materials[targetIdx];
+      setActiveMaterial(nextMat);
+      setThemeMode(nextMat.themeMode);
+    },
+    [activeMaterial.id]
+  );
+
+  const handleCycleMaterial = useCallback(
+    (direction: -1 | 1) => {
+      const currentIdx = materials.findIndex((m) => m.id === activeMaterial.id);
+      const nextIdx = (currentIdx + direction + materials.length) % materials.length;
+      setMaterialSlideDir(direction);
+      const nextMat = materials[nextIdx];
+      setActiveMaterial(nextMat);
+      setThemeMode(nextMat.themeMode);
+    },
+    [activeMaterial.id]
   );
 
   // Keyboard Left/Right arrow support for horizontal artist switching
@@ -328,6 +362,8 @@ export function App() {
       <BasReliefCanvas
         portraitUrl={activeArtist.portraitUrl}
         slideDirection={slideDirection}
+        activeMaterial={activeMaterial}
+        materialSlideDirection={materialSlideDir}
         hotspots={activeArtist.hotspots}
         isPlaying={isPlaying}
         scrollProgress={scrollProgress}
@@ -367,9 +403,6 @@ export function App() {
         isMenuOpen={isMenuOpen}
         onSelectArtist={handleSelectArtist}
         onCycleArtist={handleCycleArtist}
-        onToggleTheme={() =>
-          setThemeMode((prev) => (prev === 'obsidian' ? 'alabaster' : 'obsidian'))
-        }
         onToggleAmbientPulse={() => setAmbientPulseEnabled((prev) => !prev)}
         onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
         onSelectTrackFromMenu={handleSelectTrackFromMenu}
@@ -482,13 +515,16 @@ export function App() {
         volume={volume}
         isMuted={isMuted}
         themeMode={themeMode}
+        materials={materials}
+        activeMaterial={activeMaterial}
+        onCycleMaterial={handleCycleMaterial}
+        onSelectMaterial={handleSelectMaterial}
         onTogglePlay={handleTogglePlay}
         onPrev={handlePrev}
         onNext={handleNext}
         onSeek={handleSeek}
         onVolumeChange={handleVolumeChange}
         onToggleMute={() => setIsMuted((prev) => !prev)}
-        onOpenIndex={() => setIsMenuOpen(true)}
       />
       </div>
       {/* Luxury Editorial Opening Animation & Texture Preloader */}

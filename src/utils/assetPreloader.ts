@@ -75,7 +75,11 @@ export function preloadCoreAssets(onProgress?: PreloadProgressCallback): Promise
       },
       {
         weight: 15,
-        run: () => preloadImage('/textures/plaster-grain.jpg'),
+        run: () =>
+          Promise.all([
+            preloadImage('/textures/White_Marble.png'),
+            preloadImage('/textures/plaster-grain.jpg'),
+          ]).then(() => {}),
       },
       {
         weight: 20,
