@@ -129,6 +129,19 @@ function getSharedWallMaps(size = 512): { wallNormal: THREE.DataTexture; vein: T
 const materialTextureCache = new Map<string, THREE.Texture>();
 
 export function getMaterialTexture(url: string): THREE.Texture {
+  if (!url || !url.trim()) {
+    const blankKey = '__blank_neutral_texture__';
+    const cachedBlank = materialTextureCache.get(blankKey);
+    if (cachedBlank) return cachedBlank;
+    const data = new Uint8Array([128, 128, 128, 255]);
+    const blankTex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+    blankTex.wrapS = THREE.RepeatWrapping;
+    blankTex.wrapT = THREE.RepeatWrapping;
+    blankTex.needsUpdate = true;
+    materialTextureCache.set(blankKey, blankTex);
+    return blankTex;
+  }
+
   const cached = materialTextureCache.get(url);
   if (cached) return cached;
 

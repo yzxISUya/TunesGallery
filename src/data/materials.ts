@@ -14,6 +14,7 @@ export interface MaterialPreset {
   specularPower: number;
   mineralGlint: number;
   contrastRange: [number, number];
+  torchStrength?: number;
   description: string;
 }
 
@@ -32,6 +33,7 @@ export const materials: MaterialPreset[] = [
     specularPower: 18.0,
     mineralGlint: 0.05,
     contrastRange: [0.50, 0.98],
+    torchStrength: 0.8,
     description: '卢浮宫馆藏雕塑级哑光白石膏，颗粒极细，粉质微孔在侧光下呈现透亮散射。',
   },
   {
@@ -46,8 +48,9 @@ export const materials: MaterialPreset[] = [
     normalStrength: 0.00,
     albedoStrength: 0.28,
     specularPower: 32.0,
-    mineralGlint: 0.45,
-    contrastRange: [0.00, 1.00],
+    mineralGlint: 0.05,
+    contrastRange: [0.00, 2.00],
+    torchStrength: 0.8,
     description: '源自意大利托斯卡纳的古典大理石，温润纯白石质中交织着青灰丝絮矿脉。',
   },
   {
@@ -64,27 +67,12 @@ export const materials: MaterialPreset[] = [
     specularPower: 16.0,
     mineralGlint: 0.60,
     contrastRange: [0.10, 0.90],
+    torchStrength: 0.55,
     description: '未经抛光的粗砺凿刻石壁，暗灰中富含石英砂砾，手电筒掠过时凹凸阴影极强。',
   },
   {
-    id: 'nero-marquina',
+    id: 'obsidian',
     roman: 'IV',
-    name: '黑白根大理石',
-    englishName: 'NERO MARQUINA',
-    textureUrl: '/textures/Black_Marble.png',
-    themeMode: 'obsidian',
-    baseColor: [0.024, 0.024, 0.026],
-    scale: 3.0,
-    normalStrength: 0.42,
-    albedoStrength: 0.35,
-    specularPower: 45.0,
-    mineralGlint: 0.85,
-    contrastRange: [0.05, 0.90],
-    description: '西班牙玄黑深邃大理石，漆黑夜色中撕裂出纯白碳酸钙晶线，高光极具张力。',
-  },
-  {
-    id: 'granite-porphyry',
-    roman: 'V',
     name: '黑曜石',
     englishName: 'GRANITE PORPHYRY',
     textureUrl: '',
@@ -96,7 +84,25 @@ export const materials: MaterialPreset[] = [
     specularPower: 30.0,
     mineralGlint: 0.70,
     contrastRange: [0.20, 0.80],
-    description: '纯黑温润黑曜石',
+    torchStrength: 0.4,
+    description: '西班牙灰黑深邃大理石',
+  },
+  {
+    id: 'Golden Sheen Obsidian',
+    roman: 'V',
+    name: '金曜石',
+    englishName: 'NERO MARQUINA',
+    textureUrl: '/textures/Black_Marble.png',
+    themeMode: 'obsidian',
+    baseColor: [0.024, 0.024, 0.026],
+    scale: 3.0,
+    normalStrength: 0.42,
+    albedoStrength: 0.35,
+    specularPower: 45.0,
+    mineralGlint: 0.85,
+    contrastRange: [0.05, 0.90],
+    torchStrength: 1.35,
+    description: '温润玄黑曜石，在光线下有金沙反光',
   },
 ];
 

@@ -120,6 +120,8 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform vec2 uPrevContrast;
   uniform vec3 uCurrBaseColor;
   uniform vec3 uPrevBaseColor;
+  uniform float uCurrTorchStr;
+  uniform float uPrevTorchStr;
   uniform float uPlaneAspect;
   uniform vec3 uLightPos;
   uniform vec3 uPulseLightPos;
@@ -214,6 +216,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     float microNormalStr = mix(uPrevNormalStr, uCurrNormalStr, uMaterialMix);
     float microAlbedoStr = mix(uPrevAlbedoStr, uCurrAlbedoStr, uMaterialMix);
     float matGlint = mix(uPrevGlint, uCurrGlint, uMaterialMix);
+    float torchStr = mix(uPrevTorchStr, uCurrTorchStr, uMaterialMix);
 
     // Dynamic stone base color and stone texture detail interpolation
     vec3 blendedBaseColor = mix(uPrevBaseColor, uCurrBaseColor, uMaterialMix);
@@ -237,7 +240,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     float pulseFalloff = smoothstep(2.4, 0.2, pulseDist) * uPulseStrength;
 
     // Torch falloff combines direct cursor proximity, lingering reveal glow, horizontal artist wave, and horizontal material wave
-    float directTorch = smoothstep(2.15, 0.15, dist);
+    float directTorch = smoothstep(2.15, 0.15, dist) * torchStr;
     float torchFalloff = max(
       max(directTorch, fieldVal * 0.95),
       max(vWaveSweep * 0.9, matWaveBand * 0.95)
@@ -290,8 +293,8 @@ const FRAGMENT_SHADER = /* glsl */ `
     float wallDarkTorch = max(dot(normal, lightDir), 0.0) * directTorch * 0.045;
     darkLit += wallDarkTorch;
 
-    darkLit += sculptedStone * (keyDiff * 0.58 + (diff + pulseDiff * 0.7) * 0.82) * reveal * (0.42 + 0.58 * torchFalloff);
-    darkLit += vec3(0.48, 0.42, 0.36) * spec * (0.35 + 0.65 * reveal) * torchFalloff * (0.35 + edgeSlope * 0.65) * mineralGlint;
+    darkLit += sculptedStone * (keyDiff * 0.58 + (diff * torchStr + pulseDiff * 0.7) * 0.82) * reveal * (0.42 + 0.58 * torchFalloff);
+    darkLit += vec3(0.48, 0.42, 0.36) * spec * (0.35 + 0.65 * reveal) * torchFalloff * (0.35 + edgeSlope * 0.65) * (mineralGlint * torchStr);
 
     // Subtle golden kintsugi crack glow under cursor, active random swell, or horizontal transition wave
     float crackMask = pow(vein, 2.8) * max(max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7), max(vWaveSweep * 0.9, matWaveBand * 0.95)) * reveal;
@@ -308,7 +311,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     float baseNdotL = 0.64;
     // Shading on the stone wall even when unrevealed, plus heightened sculptural relief when revealed
     float wallSlope = (keyDiff - baseNdotL) * 0.45;
-    float sculptSlope = ((keyDiff - baseNdotL) * 0.68 + (diff + pulseDiff * 0.6 - 0.5) * 0.55 * torchFalloff);
+    float sculptSlope = ((keyDiff - baseNdotL) * 0.68 + (diff * torchStr + pulseDiff * 0.6 - 0.5) * 0.55 * torchFalloff);
     float slopeDelta = mix(wallSlope, sculptSlope, reveal);
     float shadowDarkening = (1.0 - selfShadow) * 0.38 * reveal;
 
@@ -466,6 +469,8 @@ function SculpturalBasRelief({
       uPrevBaseColor: {
         value: new THREE.Vector3(...defaultMaterial.baseColor),
       },
+      uCurrTorchStr: { value: defaultMaterial.torchStrength ?? 1.0 },
+      uPrevTorchStr: { value: defaultMaterial.torchStrength ?? 1.0 },
       uLightPos: { value: new THREE.Vector3(0, 0.2, 1.15) },
       uPulseLightPos: { value: new THREE.Vector3(0, 0, 1.25) },
       uPulseStrength: { value: 0.0 },
@@ -580,6 +585,7 @@ function SculpturalBasRelief({
     u.uPrevGlint.value = u.uCurrGlint.value;
     u.uPrevContrast.value.copy(u.uCurrContrast.value);
     u.uPrevBaseColor.value.copy(u.uCurrBaseColor.value);
+    u.uPrevTorchStr.value = u.uCurrTorchStr.value;
 
     // Bind incoming material
     const newTex = getMaterialTexture(activeMaterial.textureUrl);
@@ -590,6 +596,7 @@ function SculpturalBasRelief({
     u.uCurrGlint.value = activeMaterial.mineralGlint;
     u.uCurrContrast.value.set(activeMaterial.contrastRange[0], activeMaterial.contrastRange[1]);
     u.uCurrBaseColor.value.set(...activeMaterial.baseColor);
+    u.uCurrTorchStr.value = activeMaterial.torchStrength ?? 1.0;
 
     u.uMaterialSlideDir.value = materialSlideDirection;
     u.uMaterialMix.value = 0.0;
