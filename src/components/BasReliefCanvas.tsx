@@ -345,6 +345,24 @@ interface AutonomousPulse {
   intensity: number;
 }
 
+function getHeroLogoNDC(): THREE.Vector2 {
+  if (typeof document !== 'undefined') {
+    const el = document.getElementById('hero-crest-icon');
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const x = (cx / window.innerWidth) * 2 - 1;
+        const y = -(cy / window.innerHeight) * 2 + 1;
+        return new THREE.Vector2(x, y);
+      }
+    }
+  }
+  // 兜底默认坐标：首页个性签名 Logo 处 (视口左侧水平居中)
+  return new THREE.Vector2(-0.65, 0.0);
+}
+
 function SculpturalBasRelief({
   portraitUrl,
   slideDirection,
@@ -383,21 +401,9 @@ function SculpturalBasRelief({
     const floatGrid = new Float32Array(GRID_SIZE * GRID_SIZE);
     const bytes = new Uint8Array(GRID_SIZE * GRID_SIZE * 4);
 
-    for (let y = 0; y < GRID_SIZE; y++) {
-      const v = y / (GRID_SIZE - 1);
-      for (let x = 0; x < GRID_SIZE; x++) {
-        const u = x / (GRID_SIZE - 1);
-        const d = Math.hypot((u - 0.51) * 1.5, v - 0.60);
-        const val = Math.max(0, 1.0 - d / 0.22);
-        const smoothVal = val * val * (3 - 2 * val) * 0.85;
-        floatGrid[y * GRID_SIZE + x] = smoothVal;
-        const b = Math.floor(smoothVal * 255);
-        const idx = (y * GRID_SIZE + x) * 4;
-        bytes[idx] = b;
-        bytes[idx + 1] = b;
-        bytes[idx + 2] = b;
-        bytes[idx + 3] = 255;
-      }
+    // 1. 清空默认显露光斑（初始全平整未显露，仅预设 Alpha 通道为 255）
+    for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+      bytes[i * 4 + 3] = 255;
     }
 
     const tex = new THREE.DataTexture(bytes, GRID_SIZE, GRID_SIZE, THREE.RGBAFormat);
@@ -471,10 +477,10 @@ function SculpturalBasRelief({
       },
       uCurrTorchStr: { value: defaultMaterial.torchStrength ?? 1.0 },
       uPrevTorchStr: { value: defaultMaterial.torchStrength ?? 1.0 },
-      uLightPos: { value: new THREE.Vector3(0, 0.2, 1.15) },
+      uLightPos: { value: new THREE.Vector3(-0.65 * 1.5, 0.0, 1.15) },
       uPulseLightPos: { value: new THREE.Vector3(0, 0, 1.25) },
       uPulseStrength: { value: 0.0 },
-      uMouseUv: { value: new THREE.Vector2(0.5, 0.6) },
+      uMouseUv: { value: new THREE.Vector2(-0.65 * 0.5 + 0.5, 0.5) },
       uTheme: { value: defaultMaterial.themeMode === 'alabaster' ? 1.0 : 0.0 },
       uIsPlaying: { value: 0.0 },
       uPlaneAspect: { value: 1.5 },
@@ -541,29 +547,6 @@ function SculpturalBasRelief({
         }
 
         shaderMatRef.current.needsUpdate = true;
-
-        // Trigger a welcoming sculptural reveal swell on the incoming artist's face and shoulders
-        const currentHotspots = hotspotsRef.current;
-        const [focusX, focusY] = currentHotspots[0] ?? [0.5, 0.62];
-        const [secX, secY] = currentHotspots[1] ?? [0.5, 0.42];
-        pulsesRef.current = [
-          {
-            uvX: focusX,
-            uvY: focusY,
-            age: 0.4,
-            duration: 4.6,
-            radius: 0.14,
-            intensity: 0.92,
-          },
-          {
-            uvX: secX,
-            uvY: secY,
-            age: 0.15,
-            duration: 4.3,
-            radius: 0.12,
-            intensity: 0.78,
-          },
-        ];
       })
       .catch((err) => console.error('Failed to generate portrait relief maps:', err));
     return () => {
@@ -605,17 +588,39 @@ function SculpturalBasRelief({
 
     shaderMatRef.current.needsUpdate = true;
   }, [activeMaterial, materialSlideDirection]);
-  const mouseTarget = useRef(new THREE.Vector2(0.0, 0.18));
-  const smoothedMouse = useRef(new THREE.Vector2(0.0, 0.18));
+  // 2. 将鼠标默认坐标设为首页 logo 处（个性签名）
+  const mouseTarget = useRef<THREE.Vector2>(getHeroLogoNDC());
+  const smoothedMouse = useRef<THREE.Vector2>(getHeroLogoNDC());
 
   useEffect(() => {
+    let hasUserMoved = false;
+
+    // 校准至首页个性签名 Logo 准确坐标
+    const syncLogoPosition = () => {
+      if (hasUserMoved) return;
+      const logoPos = getHeroLogoNDC();
+      mouseTarget.current.copy(logoPos);
+      smoothedMouse.current.copy(logoPos);
+    };
+
+    syncLogoPosition();
+    const timer = setTimeout(syncLogoPosition, 100);
+
     const handlePointerMove = (e: PointerEvent) => {
+      hasUserMoved = true;
       const x = (e.clientX / window.innerWidth) * 2 - 1;
       const y = -(e.clientY / window.innerHeight) * 2 + 1;
       mouseTarget.current.set(x, y);
     };
+
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    return () => window.removeEventListener('pointermove', handlePointerMove);
+    window.addEventListener('resize', syncLogoPosition);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('resize', syncLogoPosition);
+    };
   }, []);
 
   const planeWidth = viewport.width * 1.04;
