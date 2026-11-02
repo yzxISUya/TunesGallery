@@ -74,7 +74,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
                 : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
             }`}
-            title="上一位歌手 (←)"
             aria-label="Previous Artist"
           >
             <svg
@@ -120,7 +119,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                         onCycleArtist(1);
                       }
                     }}
-                    title={`切换歌手 · ${artist.name}`}
                   >
                     <span
                       className={`font-serif-display text-[13px] sm:text-sm md:text-[15px] tracking-[0.24em] uppercase font-light whitespace-nowrap transition-all duration-500 ${
@@ -147,7 +145,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
                 : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
             }`}
-            title="下一位歌手 (→)"
             aria-label="Next Artist"
           >
             <svg
@@ -174,7 +171,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             className={`flex items-center gap-2 text-[12px] tracking-[0.04em] hover:opacity-100 transition-opacity cursor-pointer ${
               ambientPulseEnabled ? 'opacity-90' : mutedColor
             }`}
-            title="切换低频率随机浮雕隆起 (Ambient Autonomous Relief Pulse)"
           >
             <span
               className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${
@@ -221,7 +217,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 ? 'hover:bg-[#161616]/5 text-[#161616]/40 hover:text-[#161616]'
                 : 'hover:bg-[#eae6df]/10 text-[#eae6df]/40 hover:text-[#eae6df]'
             }`}
-            title="上一位歌手 (←)"
             aria-label="Previous Artist in Index"
           >
             <svg
@@ -267,7 +262,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                         onCycleArtist(1);
                       }
                     }}
-                    title={`切换歌手 · ${artist.name}`}
                   >
                     <span
                       className={`font-serif-display text-sm sm:text-[15px] md:text-base tracking-[0.24em] uppercase font-light whitespace-nowrap transition-all duration-500 ${
@@ -294,7 +288,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 ? 'hover:bg-[#161616]/5 text-[#161616]/40 hover:text-[#161616]'
                 : 'hover:bg-[#eae6df]/10 text-[#eae6df]/40 hover:text-[#eae6df]'
             }`}
-            title="下一位歌手 (→)"
             aria-label="Next Artist in Index"
           >
             <svg

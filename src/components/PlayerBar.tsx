@@ -77,7 +77,6 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                   ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
                   : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
               }`}
-              title="上一款材质 (←)"
               aria-label="Previous Material"
             >
               <svg
@@ -124,7 +123,6 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                         }
                       }}
                       className="w-full shrink-0 flex items-center justify-center text-center cursor-pointer px-1"
-                      title={`切换石材材质 · ${mat.name}`}
                     >
                       <span
                         className={`font-serif-display text-[12px] sm:text-[13px] tracking-[0.16em] uppercase whitespace-nowrap transition-all duration-500 ${
@@ -149,7 +147,6 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                   ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
                   : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
               }`}
-              title="下一款材质 (→)"
               aria-label="Next Material"
             >
               <svg
@@ -185,7 +182,6 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             <button
               onClick={onPrev}
               className={`hover:opacity-100 transition-opacity cursor-pointer ${mutedColor}`}
-              title="Previous Track"
             >
               <SkipBack className="w-3.5 h-3.5" />
             </button>
@@ -193,7 +189,6 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             <button
               onClick={onTogglePlay}
               className="w-7 h-7 rounded-full border border-current/30 flex items-center justify-center hover:border-current transition-colors cursor-pointer"
-              title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
                 <Pause className="w-3 h-3 fill-current" />
@@ -205,7 +200,6 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             <button
               onClick={onNext}
               className={`hover:opacity-100 transition-opacity cursor-pointer ${mutedColor}`}
-              title="Next Track"
             >
               <SkipForward className="w-3.5 h-3.5" />
             </button>
@@ -245,7 +239,6 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             <button
               onClick={onToggleMute}
               className={`hover:opacity-100 transition-opacity cursor-pointer ${mutedColor}`}
-              title={isMuted ? 'Unmute' : 'Mute'}
             >
               {isMuted || volume === 0 ? (
                 <VolumeX className="w-3.5 h-3.5" />

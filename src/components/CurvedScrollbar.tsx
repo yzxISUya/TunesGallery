@@ -184,7 +184,6 @@ export const CurvedScrollbar: React.FC<CurvedScrollbarProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      title="拖拽或点击可沿曲线快速浏览"
     >
       <svg
         className="w-full h-full overflow-visible"
