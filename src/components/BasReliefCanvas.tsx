@@ -225,7 +225,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     // Micro grain normal perturbation (reoriented blending)
     // Both uncarved stone wall (0.85) and carved portrait (1.15) carry tactile grain
     float microWeight = mix(0.85, 1.15, reveal);
-    vec3 perturbedN = vec3(blendedN.xy * mix(0.8, 1.55, reveal) + microGrad * (microNormalStr * microWeight), blendedN.z);
+    vec3 perturbedN = vec3(blendedN.xy * mix(0.8, 1.25, reveal) + microGrad * (microNormalStr * microWeight), blendedN.z);
     vec3 normal = normalize(perturbedN);
 
     // Primary 3D Flashlight vector from surface to cursor point light
@@ -311,9 +311,9 @@ const FRAGMENT_SHADER = /* glsl */ `
     float baseNdotL = 0.64;
     // Shading on the stone wall even when unrevealed, plus heightened sculptural relief when revealed
     float wallSlope = (keyDiff - baseNdotL) * 0.45;
-    float sculptSlope = ((keyDiff - baseNdotL) * 0.68 + (diff * torchStr + pulseDiff * 0.6 - 0.5) * 0.55 * torchFalloff);
+    float sculptSlope = ((keyDiff - baseNdotL) * 0.40 + (diff * torchStr + pulseDiff * 0.6 - 0.5) * 0.42 * torchFalloff);
     float slopeDelta = mix(wallSlope, sculptSlope, reveal);
-    float shadowDarkening = (1.0 - selfShadow) * 0.38 * reveal;
+    float shadowDarkening = (1.0 - selfShadow) * 0.28 * reveal;
 
     // Flashlight softly glazes the stone wall even outside full relief reveal
     float wallTorchLuminance = max(dot(normal, lightDir), 0.0) * directTorch * 0.18;
