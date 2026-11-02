@@ -19,7 +19,7 @@ export function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
-  const [volume, setVolume] = useState<number>(0.8);
+  const [volume, setVolume] = useState<number>(0.3);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [themeMode, setThemeMode] = useState<ThemeMode>('alabaster');
@@ -98,25 +98,60 @@ export function App() {
     };
   }, []);
 
-  // Floating "Click to enable sound" cursor follower (coalesced via rAF for high-polling devices)
+  // Floating "Click to enable sound" cursor follower with smooth spring/inertia damping
   useEffect(() => {
     let animId: number | null = null;
-    let latestX = 0;
-    let latestY = 0;
+    let targetX = 0;
+    let targetY = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let vx = 0;
+    let vy = 0;
+    let lastTime = performance.now();
+    let isInitialized = false;
+
+    // 弹簧阻尼动力学参数（轻微弹性拖尾，高阻尼丝滑过渡）
+    const stiffness = 160;
+    const damping = 22;
+
+    const updateFollower = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (isInitialized) {
+        const fx = (targetX - currentX) * stiffness;
+        const fy = (targetY - currentY) * stiffness;
+
+        vx += (fx - damping * vx) * dt;
+        vy += (fy - damping * vy) * dt;
+
+        currentX += vx * dt;
+        currentY += vy * dt;
+
+        if (cursorLabelRef.current) {
+          cursorLabelRef.current.style.transform = `translate3d(${currentX + 14}px, ${currentY + 12}px, 0)`;
+        }
+      }
+
+      animId = requestAnimationFrame(updateFollower);
+    };
 
     const onMove = (e: PointerEvent) => {
-      latestX = e.clientX;
-      latestY = e.clientY;
-      if (animId === null) {
-        animId = requestAnimationFrame(() => {
-          if (cursorLabelRef.current) {
-            cursorLabelRef.current.style.transform = `translate3d(${latestX + 14}px, ${latestY + 12}px, 0)`;
-          }
-          animId = null;
-        });
+      targetX = e.clientX;
+      targetY = e.clientY;
+      if (!isInitialized) {
+        currentX = e.clientX;
+        currentY = e.clientY;
+        isInitialized = true;
+        if (cursorLabelRef.current) {
+          cursorLabelRef.current.style.transform = `translate3d(${currentX + 14}px, ${currentY + 12}px, 0)`;
+        }
       }
     };
+
+    animId = requestAnimationFrame(updateFollower);
     window.addEventListener('pointermove', onMove, { passive: true });
+
     return () => {
       window.removeEventListener('pointermove', onMove);
       if (animId !== null) cancelAnimationFrame(animId);
