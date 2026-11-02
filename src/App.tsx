@@ -384,8 +384,8 @@ export function App() {
             isLight ? 'bg-[#141414]' : 'bg-[#f2efe9]'
           }`}
         />
-        <span className={`text-[11px] tracking-[0.02em] ${mutedText}`}>
-          {isPlaying ? `Playing · ${currentTrack.title}` : 'Click to enable sound'}
+        <span className={`text-[10px] tracking-[0.02em] ${mutedText}`}>
+          {isPlaying ? `Playing · ${currentTrack.title}` : 'CLICK TO PLAY :-)'}
         </span>
       </div>
 

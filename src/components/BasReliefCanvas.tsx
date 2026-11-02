@@ -630,7 +630,7 @@ function SculpturalBasRelief({
   useFrame((_state, delta) => {
     const dt = Math.min(delta, 0.1);
 
-    const lerpFactor = 1.0 - Math.exp(-6.5 * dt);
+    const lerpFactor = 1.0 - Math.exp(-4.5 * dt);
     smoothedMouse.current.lerp(mouseTarget.current, lerpFactor);
 
     const uvX = smoothedMouse.current.x * 0.5 + 0.5;
