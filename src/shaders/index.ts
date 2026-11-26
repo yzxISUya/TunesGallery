@@ -1,10 +1,10 @@
 import { ShaderPreset } from './types';
-import { softConeShader } from './softConeShader';
+import { softConeFastShader } from './softConeFastShader';
 import { classic5TapShader } from './classic5TapShader';
 
 export type { ShaderPreset } from './types';
 export { BASE_RELIEF_VERTEX_SHADER } from './commonVertex';
-export { softConeShader } from './softConeShader';
+export { softConeFastShader } from './softConeFastShader';
 export { classic5TapShader } from './classic5TapShader';
 
 /**
@@ -14,7 +14,7 @@ export { classic5TapShader } from './classic5TapShader';
  * 2. Append it to `shaderPresets` below — the top-bar selector & hot-swap pipeline will pick it up automatically.
  */
 export const shaderPresets: ShaderPreset[] = [
-  softConeShader,
+  softConeFastShader,
   classic5TapShader,
 ];
 

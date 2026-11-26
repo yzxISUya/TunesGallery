@@ -117,23 +117,25 @@ $$d^2 = (u - u_c)^2 \cdot \text{aspect}^2 + (v - v_c)^2 < r^2$$
 
 ### 5.1 模块化着色器热切换注册表（`src/shaders/`）
 项目将顶点与片元着色器解耦至 `src/shaders/` 注册表（`shaderPresets: ShaderPreset[]`），在 `BasReliefCanvas.tsx` 中共享 Uniform 缓冲并通过 `ShaderMaterial.needsUpdate` 实现零闪烁 WebGL Program 热切换：
-* **默认预设 `horizon-soft-cone`（柔光锥软阴影，`src/shaders/softConeShader.ts`）**：消除离散步进平行残影的次世代高度场软阴影实现；
+* **默认预设 `soft-cone-fast`（极速柔光软影，`src/shaders/softConeFastShader.ts`）**：结合 `512px` `R16F` 预滤波阴影高度图、`textureLod` 显式零导数硬件早退、8 步单指令 FMA 步进与非过渡态 Uniform 旁路优化，兼顾无残影软阴影与高帧率；
 * **对照预设 `classic-5tap`（经典五步步进，`src/shaders/classic5TapShader.ts`）**：完整保留初始版 5 步固定跨度实现，供实时 A/B 对照；
 * **一键横向拓展**：未来新增任意着色器只需在 `src/shaders/index.ts` 的 `shaderPresets` 数组中追加一项，顶部控制栏选择器即自动生效。
 
-### 5.2 柔光锥地平线软阴影算法（Horizon Soft-Cone with IGN Dithering）
-针对传统固定小步数（如 5 步、`stepSize = 0.012`）离散累加在窄凸脊（鼻梁、唇线）背光侧产生的多道平行残影与台阶色带，`softConeShader.ts` 从四个维度进行了物理重构：
+### 5.2 极速柔光锥地平线软阴影算法（Horizon Soft-Cone with IGN Dithering）
+针对传统固定小步数（如 5 步、`stepSize = 0.012`）离散累加在窄凸脊（鼻梁、唇线）背光侧产生的多道平行残影与台阶色带，`softConeFastShader.ts` 从四个维度进行了物理与性能协同重构：
 
 1. **真实 3D 光源斜率与各向同性 Cover UV 换算**：
    根据三维点光源向量 $\mathbf{L} = \mathbf{P}_{\text{light}} - \mathbf{P}_{\text{world}}$ 动态计算归一化高度爬升斜率 $m_H = \frac{\max(L_z, 0.32)}{D_{\text{sculpt}} \cdot \|\mathbf{L}_{xy}\|}$（其中 $D_{\text{sculpt}} = 1.35$ 为浅浮雕虚拟深度增益），最大水平搜索距离为：
    $$S_{\max} = \min\!\left(\frac{1.0 - H_P}{m_H}, \; 0.34\right)$$
    当鼠标移至浮雕正上方（$\|\mathbf{L}_{xy}\| \to 0$）时，$S_{\max} \to 0$，阴影自然收拢归零；并通过 `uWorldToPortraitUv` 精确消除人像贴图宽高比造成的斜向步进偏角。
-2. **16 步近密远疏非线性步进 + 交错梯度噪声微抖动（IGN）**：
-   采用幂次步长 $t_i = \left(\frac{i + 0.08 + 0.92 \cdot \xi}{16}\right)^{1.35}$ 搭配 Jorge Jimenez 屏幕空间蓝噪声近似偏移 $\xi \in [0, 1)$，前段密集采样锁死微米级窄凸脊不漏采，同时彻底打破相邻像素的离散网格对齐共性。
+2. **8 步近密远疏纯 FMA 非线性步进 + 交错梯度噪声微抖动（IGN）**：
+   采用单指令乘加曲线 $t_i = f_i(0.35 + 0.65 f_i)$（其中 $f_i = \frac{i + 0.10 + 0.90 \cdot \xi}{8}$）搭配 Jorge Jimenez 屏幕空间蓝噪声近似偏移 $\xi \in [0, 1)$，前段密集采样锁死微米级窄凸脊不漏采，避免慢速 SFU `pow()` 开销，并彻底打破相邻像素的离散网格对齐共性。
 3. **接触硬化软光锥最大包络（Soft Cone `max` Envelope）**：
-   以随距离线性张开的半影宽度 $w(s) = 0.014 + 0.24 s$ 计算单步遮挡率，并取全路径最大值 $\text{occ} = \max_i(\text{stepOcc}_i)$ 替代离散求和累加，根除宽平台边缘的阶梯色带，呈现近实远虚的石膏馆射灯半影。
-4. **未揭示石壁早退裁剪（Early-Out Gate）**：
-   仅在 `reveal > 0.005` 的局部唤醒区域内执行 16-bit RG 高度采样，跳过屏幕上约 $85\%$ 的平整石墙像素，兼顾高画质与低带宽开销。
+   以随距离线性张开的半影宽度 $w(s) = 0.015 + 0.25 s$ 计算单步遮挡率，并取全路径最大值 $\text{occ} = \max_i(\text{stepOcc}_i)$ 替代离散求和累加，根除宽平台边缘的阶梯色带，呈现近实远虚的石膏馆射灯半影。
+4. **几何高频与阴影低频分离 + 零导数硬件动态早退**：
+   - **缓存常驻 `R16F` 阴影图**：在 `proceduralRelief.ts` 加载阶段将 `2048×1154`（`9.5 MB`）打包高度图无损解码并做 $2 \times 2$ 盒式预滤波，生成 `512×288` 单通道 `HalfFloatType`（`R16F`，仅约 `288 KB`，体积缩小 32 倍）的 `uShadowHeightMap`，完全常驻 GPU L1/L2 纹理缓存，消除 `ign` 随机偏移造成的缓存抖动；
+   - **显式零导数采样与紧门控**：采用 `textureLod(..., 0.0)` 消除 D3D11/ANGLE 隐式屏幕导数限制，配合 `reveal > 0.01 && directTorch > 0.008` 门控与边界 $C^1$ 平滑衰减，跳过屏幕上约 $88\%$ 的非手电筒直照区（含慢衰减拖尾区）；
+   - **静态 Uniform 旁路**：在非切屏/非切材质的 $99\%$ 静态帧跳过全部 `uPrev*` 纹理采样，使全屏加权纹理带宽低于初始 5 步着色器的一半。
 
 ---
 

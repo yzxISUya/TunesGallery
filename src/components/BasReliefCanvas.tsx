@@ -28,6 +28,13 @@ function createPlaceholderTexture() {
   return tex;
 }
 
+function createShadowPlaceholderTexture() {
+  const data = new Uint16Array([THREE.DataUtils.toHalfFloat(0)]);
+  const tex = new THREE.DataTexture(data, 1, 1, THREE.RedFormat, THREE.HalfFloatType);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 interface AutonomousPulse {
   uvX: number;
   uvY: number;
@@ -140,6 +147,7 @@ function SculpturalBasRelief({
   }, [activeShader]);
 
   const placeholder = useMemo(() => createPlaceholderTexture(), []);
+  const shadowPlaceholder = useMemo(() => createShadowPlaceholderTexture(), []);
   const initialMatTexture = useMemo(
     () => getMaterialTexture(defaultMaterial.textureUrl),
     []
@@ -152,6 +160,7 @@ function SculpturalBasRelief({
       uWallNormalMap: { value: placeholder },
       uHeightMap: { value: placeholder },
       uPrevHeightMap: { value: placeholder },
+      uShadowHeightMap: { value: shadowPlaceholder },
       uCavityMap: { value: placeholder },
       uPrevCavityMap: { value: placeholder },
       uVeinMap: { value: placeholder },
@@ -193,11 +202,10 @@ function SculpturalBasRelief({
       uImageAspect: { value: 1.5 },
       uPrevImageAspect: { value: 1.5 },
       uWorldToPortraitUv: { value: new THREE.Vector2(0.18, 0.31) },
-      uPrevWorldToPortraitUv: { value: new THREE.Vector2(0.18, 0.31) },
       uArtistMix: { value: 1.0 },
       uSlideDir: { value: 1.0 },
     }),
-    [placeholder, trailTexture, initialMatTexture]
+    [placeholder, shadowPlaceholder, trailTexture, initialMatTexture]
   );
 
   // Clean up WebGL data textures on component unmount
@@ -205,8 +213,9 @@ function SculpturalBasRelief({
     return () => {
       trailTexture.dispose();
       placeholder.dispose();
+      shadowPlaceholder.dispose();
     };
-  }, [trailTexture, placeholder]);
+  }, [trailTexture, placeholder, shadowPlaceholder]);
 
   // Smoothly cross-slide & morph 3D portrait relief maps ONLY when portraitUrl actually changes
   useEffect(() => {
@@ -228,6 +237,7 @@ function SculpturalBasRelief({
           u.uWallNormalMap.value = maps.wallNormalMap;
           u.uHeightMap.value = maps.heightMap;
           u.uPrevHeightMap.value = maps.heightMap;
+          u.uShadowHeightMap.value = maps.shadowHeightMap;
           u.uCavityMap.value = maps.cavityMap;
           u.uPrevCavityMap.value = maps.cavityMap;
           u.uVeinMap.value = maps.veinMap;
@@ -247,6 +257,7 @@ function SculpturalBasRelief({
           u.uPortraitNormalMap.value = maps.portraitNormalMap;
           u.uWallNormalMap.value = maps.wallNormalMap;
           u.uHeightMap.value = maps.heightMap;
+          u.uShadowHeightMap.value = maps.shadowHeightMap;
           u.uCavityMap.value = maps.cavityMap;
           u.uVeinMap.value = maps.veinMap;
           u.uImageAspect.value = maps.aspect;
@@ -490,11 +501,6 @@ function SculpturalBasRelief({
       const currScaleX = Math.min(planeAspect / currImgAspect, 1.0);
       const currScaleY = Math.min(currImgAspect / planeAspect, 1.0);
       u.uWorldToPortraitUv.value.set(currScaleX / planeWidth, currScaleY / planeHeight);
-
-      const prevImgAspect = Math.max(0.1, u.uPrevImageAspect.value);
-      const prevScaleX = Math.min(planeAspect / prevImgAspect, 1.0);
-      const prevScaleY = Math.min(prevImgAspect / planeAspect, 1.0);
-      u.uPrevWorldToPortraitUv.value.set(prevScaleX / planeWidth, prevScaleY / planeHeight);
 
       const worldX = smoothedMouse.current.x * viewport.width * 0.52;
       const worldY = smoothedMouse.current.y * viewport.height * 0.52;

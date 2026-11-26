@@ -38,6 +38,7 @@ export interface ReliefMaps {
   portraitNormalMap: THREE.Texture;
   wallNormalMap: THREE.Texture;
   heightMap: THREE.Texture;
+  shadowHeightMap: THREE.DataTexture;
   cavityMap: THREE.Texture;
   veinMap: THREE.Texture;
   aspect: number;
@@ -199,8 +200,88 @@ function loadTextureAsync(url: string): Promise<THREE.Texture> {
 }
 
 /**
- * Loads production-grade offline baked relief maps (16-bit packed height, normal, cavity).
- * Zero CPU overhead, fully GPU-accelerated.
+ * Builds a compact 512px single-channel R16F (HalfFloat) pre-filtered height texture (~288 KB vs 9.5 MB)
+ * dedicated to raymarched soft self-shadowing.
+ * - Uses nearest-neighbor 2x canvas readback so packed (R, G) 16-bit byte pairs are never corrupted by canvas blending.
+ * - Box-filters 2x2 decoded 16-bit heights into HalfFloat and flips Y rows to match TextureLoader's flipY=true.
+ * - Fits completely inside GPU L1/L2 cache, eliminating texture cache thrashing under IGN jitter.
+ */
+function buildShadowHeightTexture(heightTex: THREE.Texture, targetWidth = 512): THREE.DataTexture {
+  const img = heightTex.image as HTMLImageElement | undefined;
+  const srcW = img?.naturalWidth || img?.width || 0;
+  const srcH = img?.naturalHeight || img?.height || 0;
+
+  if (!img || srcW <= 0 || srcH <= 0 || typeof document === 'undefined') {
+    const fallback = new Uint16Array([THREE.DataUtils.toHalfFloat(0)]);
+    const tex = new THREE.DataTexture(fallback, 1, 1, THREE.RedFormat, THREE.HalfFloatType);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const sw = Math.min(targetWidth, srcW);
+  const sh = Math.max(64, Math.round((sw * srcH) / srcW));
+  const sampleW = Math.min(srcW, sw * 2);
+  const sampleH = Math.min(srcH, sh * 2);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = sampleW;
+  canvas.height = sampleH;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  if (!ctx) {
+    const fallback = new Uint16Array([THREE.DataUtils.toHalfFloat(0)]);
+    const tex = new THREE.DataTexture(fallback, 1, 1, THREE.RedFormat, THREE.HalfFloatType);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  // Nearest-neighbor preserves exact (R_high, G_low) 16-bit integer pairs before float averaging
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0, sampleW, sampleH);
+  const rgba = ctx.getImageData(0, 0, sampleW, sampleH).data;
+
+  const halfData = new Uint16Array(sw * sh);
+  const inv65535 = 1.0 / 65535.0;
+  const stepX = sampleW / sw;
+  const stepY = sampleH / sh;
+
+  for (let y = 0; y < sh; y++) {
+    const sy0 = Math.min(sampleH - 1, Math.floor(y * stepY));
+    const sy1 = Math.min(sampleH - 1, Math.floor((y + 0.5) * stepY));
+    // Flip row order so DataTexture (flipY=false) matches TextureLoader (flipY=true) UV orientation
+    const outRowOffset = (sh - 1 - y) * sw;
+
+    for (let x = 0; x < sw; x++) {
+      const sx0 = Math.min(sampleW - 1, Math.floor(x * stepX));
+      const sx1 = Math.min(sampleW - 1, Math.floor((x + 0.5) * stepX));
+
+      const i00 = (sy0 * sampleW + sx0) * 4;
+      const i10 = (sy0 * sampleW + sx1) * 4;
+      const i01 = (sy1 * sampleW + sx0) * 4;
+      const i11 = (sy1 * sampleW + sx1) * 4;
+
+      const h00 = (rgba[i00] * 256 + rgba[i00 + 1]) * inv65535;
+      const h10 = (rgba[i10] * 256 + rgba[i10 + 1]) * inv65535;
+      const h01 = (rgba[i01] * 256 + rgba[i01 + 1]) * inv65535;
+      const h11 = (rgba[i11] * 256 + rgba[i11 + 1]) * inv65535;
+
+      halfData[outRowOffset + x] = THREE.DataUtils.toHalfFloat((h00 + h10 + h01 + h11) * 0.25);
+    }
+  }
+
+  const shadowTex = new THREE.DataTexture(halfData, sw, sh, THREE.RedFormat, THREE.HalfFloatType);
+  shadowTex.wrapS = THREE.ClampToEdgeWrapping;
+  shadowTex.wrapT = THREE.ClampToEdgeWrapping;
+  shadowTex.minFilter = THREE.LinearFilter;
+  shadowTex.magFilter = THREE.LinearFilter;
+  shadowTex.generateMipmaps = false;
+  shadowTex.needsUpdate = true;
+  return shadowTex;
+}
+
+/**
+ * Loads production-grade offline baked relief maps (16-bit packed height, normal, cavity)
+ * plus a cache-friendly 512px R16F shadow height map.
  */
 export function loadArtistReliefMaps(reliefDir: string): Promise<ReliefMaps> {
   const cached = reliefCache.get(reliefDir);
@@ -214,6 +295,7 @@ export function loadArtistReliefMaps(reliefDir: string): Promise<ReliefMaps> {
     ]);
 
     const { wallNormal, vein } = getSharedWallMaps(512);
+    const shadowHeightTex = buildShadowHeightTexture(heightTex, 512);
 
     // Compute native aspect ratio from loaded texture dimensions
     const img = normalTex.image as { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number } | undefined;
@@ -225,6 +307,7 @@ export function loadArtistReliefMaps(reliefDir: string): Promise<ReliefMaps> {
       portraitNormalMap: normalTex,
       wallNormalMap: wallNormal,
       heightMap: heightTex,
+      shadowHeightMap: shadowHeightTex,
       cavityMap: cavityTex,
       veinMap: vein,
       aspect,
