@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React from 'react';
 import { ArtistProfile, Track } from '../data/tracks';
 import { ThemeMode } from './BasReliefCanvas';
 import { ShaderPreset } from '../shaders';
@@ -12,12 +12,10 @@ interface NavbarProps {
   isPlaying: boolean;
   themeMode: ThemeMode;
   ambientPulseEnabled: boolean;
-  shaders: ShaderPreset[];
   activeShader: ShaderPreset;
   isMenuOpen: boolean;
   onSelectArtist: (artistId: string) => void;
   onCycleArtist: (direction: -1 | 1) => void;
-  onSelectShader: (shaderId: string) => void;
   onCycleShader: (direction: -1 | 1) => void;
   onToggleAmbientPulse: () => void;
   onToggleMenu: () => void;
@@ -50,12 +48,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   isPlaying,
   themeMode,
   ambientPulseEnabled,
-  shaders,
   activeShader,
   isMenuOpen,
   onSelectArtist,
   onCycleArtist,
-  onSelectShader,
   onCycleShader,
   onToggleAmbientPulse,
   onToggleMenu,
@@ -64,27 +60,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isLight = themeMode === 'alabaster';
   const textColor = isLight ? 'text-[#161616]' : 'text-[#eae6df]';
   const mutedColor = isLight ? 'text-[#161616]/45' : 'text-[#eae6df]/42';
-
-  const [isShaderMenuOpen, setIsShaderMenuOpen] = useState(false);
-  const shaderMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!isShaderMenuOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (shaderMenuRef.current && !shaderMenuRef.current.contains(e.target as Node)) {
-        setIsShaderMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsShaderMenuOpen(false);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isShaderMenuOpen]);
 
   const activeIdx = artists.findIndex((a) => a.id === activeArtist.id);
 
@@ -194,130 +169,16 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Top Right Minimalist Controls */}
-        <div className="pointer-events-auto flex items-center gap-4 sm:gap-5 md:gap-7">
-          {/* Extensible Shader Pipeline Selector (1-click arrow cycle + expandable preset list) */}
-          <div ref={shaderMenuRef} className="relative flex items-center gap-0.5">
-            <button
-              onClick={() => onCycleShader(-1)}
-              className={`p-1 rounded-full transition-all duration-300 cursor-pointer ${
-                isLight
-                  ? 'hover:bg-[#161616]/5 text-[#161616]/45 hover:text-[#161616]'
-                  : 'hover:bg-[#eae6df]/10 text-[#eae6df]/45 hover:text-[#eae6df]'
-              }`}
-              aria-label="Previous Shader"
-              title="上一个着色器"
-            >
-              <svg viewBox="0 0 16 16" fill="none" className="w-3 h-3">
-                <path
-                  d="M10 3.5L5.5 8L10 12.5"
-                  stroke="currentColor"
-                  strokeWidth="1.25"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-
-            <button
-              onClick={() => setIsShaderMenuOpen((prev) => !prev)}
-              aria-expanded={isShaderMenuOpen}
-              aria-label="Select Shader"
-              className="flex items-center gap-1.5 px-1.5 py-1 text-[12px] tracking-[0.04em] opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
-            >
-              <span className="hidden md:inline opacity-55">Shader ·</span>
-              <span className="whitespace-nowrap">{activeShader.shortLabel}</span>
-            </button>
-
-            <button
-              onClick={() => onCycleShader(1)}
-              className={`p-1 rounded-full transition-all duration-300 cursor-pointer ${
-                isLight
-                  ? 'hover:bg-[#161616]/5 text-[#161616]/45 hover:text-[#161616]'
-                  : 'hover:bg-[#eae6df]/10 text-[#eae6df]/45 hover:text-[#eae6df]'
-              }`}
-              aria-label="Next Shader"
-              title="下一个着色器"
-            >
-              <svg viewBox="0 0 16 16" fill="none" className="w-3 h-3">
-                <path
-                  d="M6 3.5L10.5 8L6 12.5"
-                  stroke="currentColor"
-                  strokeWidth="1.25"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-
-            {/* Minimalist Glassmorphic Shader Registry Popover */}
-            <div
-              className={`absolute right-0 top-full mt-3 w-72 sm:w-80 p-3 rounded-sm border transition-all duration-300 origin-top-right ${
-                isShaderMenuOpen
-                  ? 'opacity-100 scale-100 pointer-events-auto'
-                  : 'opacity-0 scale-95 pointer-events-none'
-              } ${
-                isLight
-                  ? 'bg-[#eae8e3]/95 border-[#161616]/12 text-[#161616] backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.08)]'
-                  : 'bg-[#0b0b0d]/92 border-[#eae6df]/14 text-[#eae6df] backdrop-blur-md shadow-[0_14px_40px_rgba(0,0,0,0.6)]'
-              }`}
-            >
-              <div
-                className={`px-2 pb-2 mb-1.5 border-b text-[10px] tracking-[0.22em] uppercase ${
-                  isLight ? 'border-[#161616]/10 text-[#161616]/50' : 'border-[#eae6df]/10 text-[#eae6df]/45'
-                }`}
-              >
-                SHADER ENGINE · 着色器选择
-              </div>
-              <div className="flex flex-col gap-1">
-                {shaders.map((shader) => {
-                  const isCurrent = shader.id === activeShader.id;
-                  return (
-                    <button
-                      key={shader.id}
-                      onClick={() => {
-                        onSelectShader(shader.id);
-                        setIsShaderMenuOpen(false);
-                      }}
-                      className={`w-full text-left px-2.5 py-2 rounded-sm transition-colors cursor-pointer ${
-                        isCurrent
-                          ? isLight
-                            ? 'bg-[#161616]/[0.06]'
-                            : 'bg-[#eae6df]/[0.09]'
-                          : isLight
-                            ? 'hover:bg-[#161616]/[0.03]'
-                            : 'hover:bg-[#eae6df]/[0.05]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-serif-display text-xs tracking-[0.16em] uppercase whitespace-nowrap">
-                          {shader.roman}. {shader.englishName}
-                        </span>
-                        <span className="flex items-center gap-1.5 text-[11px] shrink-0">
-                          <span className={isCurrent ? 'opacity-90' : 'opacity-50'}>{shader.name}</span>
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full transition-all ${
-                              isCurrent
-                                ? isLight
-                                  ? 'bg-[#161616]'
-                                  : 'bg-[#e5d3b3] shadow-[0_0_5px_#e5d3b3]'
-                                : 'bg-current opacity-20'
-                            }`}
-                          />
-                        </span>
-                      </div>
-                      <p
-                        className={`mt-1 text-[11px] leading-relaxed ${
-                          isLight ? 'text-[#161616]/55' : 'text-[#eae6df]/50'
-                        }`}
-                      >
-                        {shader.description}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+        <div className="pointer-events-auto flex items-center gap-5 md:gap-7">
+          {/* Minimalist Click-to-Cycle Shader Switcher */}
+          <button
+            onClick={() => onCycleShader(1)}
+            className="flex items-center gap-1.5 text-[12px] tracking-[0.04em] opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
+            aria-label="Switch Shader"
+          >
+            <span className="hidden sm:inline opacity-55">Shader ·</span>
+            <span className="whitespace-nowrap">{activeShader.shortLabel}</span>
+          </button>
 
           {/* Optional Toggle: Low-frequency autonomous random relief pulse */}
           <button

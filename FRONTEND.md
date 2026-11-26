@@ -77,7 +77,7 @@
   - **固定视口与出界消隐**：定宽视口（`w-32 sm:w-40 md:w-48`）结合 `overflow-hidden` 与两端 16% 的 CSS 渐隐蒙版（`mask-image: linear-gradient(...)`），文字在切出视口边缘时如同掠过隐形门般丝滑渐隐消融；
   - **GPU 硬件加速轨道**：内部轨道基于 `translate3d(-${activeIdx * 100}%, 0, 0)` 驱动，并伴随切屏动能微缩反馈，与底层 3D 浮雕横向位移物理方向 100% 同步；
 * **右上角控制矩阵**：
-  - **着色器引擎选择器（Shader Selector）**：支持左右微箭头一键循环切换当前着色器，或点击 `Shader · <Label>` 展开半透明抽屉直接选用 `src/shaders/index.ts` 注册表中的任意着色器（内置 `Soft Cone Fast` 极速柔光软影与 `Classic 5-Tap` 原版五步步进，支持无缝拓展新着色器）；
+  - **着色器切换开关（Shader Switcher）**：点击 `Shader · <Label>` 直接按顺序循环切换 `src/shaders/index.ts` 注册表中的着色器（内置 `Soft Cone Fast` 极速柔光软影与 `Classic 5-Tap` 原版五步步进，支持无缝拓展新着色器）；
   - **环境脉冲开关（Pulse Toggle）**：控制后台是否随机激发低频自主微光脉冲；
   - **曲目索引按钮（Index Trigger）**：附带精巧微缩签名标徽，展开全屏古典目录。
 
