@@ -19,7 +19,8 @@
 │   └── relief/                 # 离线 AI 高度图与预烘焙的 16-bit 浅浮雕贴图
 │       ├── eason/              # height.png, height_rg16.png, normal.png, cavity.png
 │       ├── kaytse/
-│       └── aga/
+│       ├── aga/
+│       └── kojima/
 ├── scripts/                    # 离线 3D 浮雕资产构建工具链 (AI 高度图 + 算法微雕混合烘焙)
 │   ├── bake_artist.py          # 核心高度域融合烘焙器 (1.0 * AI + 0.2 * Alg)
 │   ├── relief_lib.py           # 浮雕数学与图像处理库

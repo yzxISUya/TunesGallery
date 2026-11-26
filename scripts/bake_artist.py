@@ -22,6 +22,7 @@ DEFAULT_ARTISTS = {
     "eason": ("public/images/eason-portrait.jpg", "public/relief/eason"),
     "kaytse": ("public/images/kaytse-portrait.jpg", "public/relief/kaytse"),
     "aga": ("public/images/aga-portrait.png", "public/relief/aga"),
+    "kojima": ("public/images/kojima-portrait.png", "public/relief/kojima"),
 }
 
 

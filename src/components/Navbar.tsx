@@ -93,7 +93,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Fixed-Width Sliding Viewport with bilateral gradient fade masks */}
           <div
-            className="relative overflow-hidden w-32 sm:w-40 md:w-48 h-7 flex items-center select-none"
+            className="relative overflow-hidden w-44 sm:w-52 md:w-60 h-7 flex items-center select-none"
             style={{
               maskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
               WebkitMaskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
@@ -236,7 +236,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Fixed-Width Sliding Window Viewport with bilateral soft edge fading */}
           <div
-            className="relative overflow-hidden w-44 sm:w-52 md:w-60 h-8 flex items-center select-none"
+            className="relative overflow-hidden w-56 sm:w-64 md:w-72 h-8 flex items-center select-none"
             style={{
               maskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
               WebkitMaskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',

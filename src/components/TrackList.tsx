@@ -68,7 +68,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                         <div className={`font-serif-display text-3xl md:text-5xl font-normal tracking-tight ${primaryText}`}>
                           <span className="italic mr-3 opacity-60">{track.index}.</span>
                           {track.title}
-                          <span className={`block sm:inline sm:ml-4 text-lg md:text-2xl italic ${mutedText}`}>
+                          <span className={`block sm:inline-block sm:ml-4 text-lg md:text-2xl italic ${mutedText}`}>
                             {track.englishTitle}
                           </span>
                         </div>
@@ -162,7 +162,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                       >
                         <span className="italic mr-3 opacity-60">{track.index}.</span>
                         {track.title}{' '}
-                        <span className={`text-xl md:text-2xl italic ml-2 ${mutedText}`}>
+                        <span className={`inline-block text-xl md:text-2xl italic ml-2 ${mutedText}`}>
                           — {track.englishTitle}
                         </span>
                       </h3>
