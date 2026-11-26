@@ -198,6 +198,7 @@ function SculpturalBasRelief({
       uMouseUv: { value: new THREE.Vector2(-0.65 * 0.5 + 0.5, 0.5) },
       uTheme: { value: defaultMaterial.themeMode === 'alabaster' ? 1.0 : 0.0 },
       uIsPlaying: { value: 0.0 },
+      uSonicPhase: { value: 0.0 },
       uPlaneAspect: { value: 1.5 },
       uImageAspect: { value: 1.5 },
       uPrevImageAspect: { value: 1.5 },
@@ -492,6 +493,8 @@ function SculpturalBasRelief({
         u.uTheme.value = THREE.MathUtils.lerp(u.uTheme.value, targetTheme, dt * 4.5);
       }
       u.uIsPlaying.value = THREE.MathUtils.lerp(u.uIsPlaying.value, isPlaying ? 1.0 : 0.0, dt * 4);
+      // Smoothly integrate musical phase so sonic grooves accelerate on Play and coast to a stop on Pause without rewinding
+      u.uSonicPhase.value = (u.uSonicPhase.value + dt * u.uIsPlaying.value * 0.85) % 1000.0;
       u.uPlaneAspect.value = planeAspect;
       u.uArtistMix.value = easedArtistMix;
       u.uMaterialMix.value = easedMaterialMix;

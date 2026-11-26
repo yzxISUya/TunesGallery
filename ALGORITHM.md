@@ -118,6 +118,7 @@ $$d^2 = (u - u_c)^2 \cdot \text{aspect}^2 + (v - v_c)^2 < r^2$$
 ### 5.1 模块化着色器热切换注册表（`src/shaders/`）
 项目将顶点与片元着色器解耦至 `src/shaders/` 注册表（`shaderPresets: ShaderPreset[]`），在 `BasReliefCanvas.tsx` 中共享 Uniform 缓冲并通过 `ShaderMaterial.needsUpdate` 实现零闪烁 WebGL Program 热切换：
 * **默认预设 `soft-cone-fast`（极速柔光软影，`src/shaders/softConeFastShader.ts`）**：结合 `512px` `R16F` 预滤波阴影高度图、`textureLod` 显式零导数硬件早退、8 步单指令 FMA 步进与非过渡态 Uniform 旁路优化，兼顾无残影软阴影与高帧率；
+* **艺术预设 `sonic-contours`（声波等高线铜版画，`src/shaders/sonicContoursShader.ts`）**：基于屏幕空间导数 `fwidth` 实现自适应抗锯齿双级等高线（主骨骼线 + 黑胶细密唱纹），受光处线条收细、背光褶皱处线条加粗，并绑定平滑积分相位 `uSonicPhase` 随音乐播放流淌律动（白石膏下呈古典铜版蚀刻素描，暗曜石下呈黑胶流金声波）；
 * **对照预设 `classic-5tap`（经典五步步进，`src/shaders/classic5TapShader.ts`）**：完整保留初始版 5 步固定跨度实现，供实时 A/B 对照；
 * **一键横向拓展**：未来新增任意着色器只需在 `src/shaders/index.ts` 的 `shaderPresets` 数组中追加一项，顶部控制栏选择器即自动生效。
 

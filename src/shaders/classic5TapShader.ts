@@ -239,7 +239,7 @@ export const CLASSIC_5TAP_FRAGMENT_SHADER = /* glsl */ `
 
 export const classic5TapShader: ShaderPreset = {
   id: 'classic-5tap',
-  roman: 'II',
+  roman: 'III',
   name: '经典五步步进',
   shortLabel: 'Classic 5-Tap',
   englishName: 'CLASSIC 5-TAP',

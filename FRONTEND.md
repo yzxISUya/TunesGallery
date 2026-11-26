@@ -77,7 +77,7 @@
   - **固定视口与出界消隐**：定宽视口（`w-32 sm:w-40 md:w-48`）结合 `overflow-hidden` 与两端 16% 的 CSS 渐隐蒙版（`mask-image: linear-gradient(...)`），文字在切出视口边缘时如同掠过隐形门般丝滑渐隐消融；
   - **GPU 硬件加速轨道**：内部轨道基于 `translate3d(-${activeIdx * 100}%, 0, 0)` 驱动，并伴随切屏动能微缩反馈，与底层 3D 浮雕横向位移物理方向 100% 同步；
 * **右上角控制矩阵**：
-  - **着色器切换开关（Shader Switcher）**：点击 `Shader · <Label>` 直接按顺序循环切换 `src/shaders/index.ts` 注册表中的着色器（内置 `Soft Cone Fast` 极速柔光软影与 `Classic 5-Tap` 原版五步步进，支持无缝拓展新着色器）；
+  - **着色器切换开关（Shader Switcher）**：点击 `Shader · <Label>` 直接按顺序循环切换 `src/shaders/index.ts` 注册表中的着色器（内置 `Soft Cone Fast` 极速柔光软影、`Sonic Contours` 声波等高线铜版画与 `Classic 5-Tap` 原版五步步进，支持无缝拓展新着色器）；
   - **环境脉冲开关（Pulse Toggle）**：控制后台是否随机激发低频自主微光脉冲；
   - **曲目索引按钮（Index Trigger）**：附带精巧微缩签名标徽，展开全屏古典目录。
 
@@ -148,6 +148,9 @@
 | **网格细分密度** | `src/components/BasReliefCanvas.tsx` (L598) | `[320, 210]` | `[256, 170] ~ [400, 260]` | 浮雕平面 Geometry 的网格分辨率。增大网格更平滑，但更吃 GPU 顶点算力 |
 | **演播室主光源方向** | `src/components/BasReliefCanvas.tsx` (L188) | `(-0.45, 0.62, 0.65)` | 归一化向量 | 全局定向主光的角度（X: 左右，Y: 上下，Z: 向外）。影响揭示区内的全局骨骼明暗 |
 | **高光镜面反射指数** | `src/components/BasReliefCanvas.tsx` (L193) | `28.0` | `16.0 ~ 64.0` | 石膏/大理石的受光锐利度。增大高光点更小更亮（似玉石），减小更发散（似粗陶） |
+| **等高线疏密频率 (CONTOUR_DENSITY)** | `src/shaders/sonicContoursShader.ts` (L52) | `32.0` | `16.0 ~ 48.0` | 控制 `Sonic Contours` 等高线总层数。减小更稀疏留白，增大更细密紧凑 |
+| **浅色等高线灰度色 (LIGHT_CONTOUR_COLOR)** | `src/shaders/sonicContoursShader.ts` (L54) | `vec3(0.46, 0.45, 0.435)` | `0.15 ~ 0.68` | 控制白石膏/白大理石下等高线的固有深浅。RGB 越大越浅灰，越小越深黑 |
+| **浅色等高线浓度 (LIGHT_CONTOUR_OPACITY)** | `src/shaders/sonicContoursShader.ts` (L56) | `0.62` | `0.35 ~ 1.00` | 控制浅色模式下等高线混入石膏底色的不透明度倍率 |
 | **软阴影虚拟浮雕深度** | `src/shaders/softConeFastShader.ts` (L181) | `1.35` | `0.80 ~ 2.00` | `Soft Cone Fast` 着色器下控制侧掠光自阴影投射长度的虚拟浮雕深度比例。增大阴影更修长戏剧化，减小更内敛 |
 | **软光锥接触半影初值** | `src/shaders/softConeFastShader.ts` (L200) | `0.015 + 0.25 * s` | `0.008 ~ 0.030` | 控制阴影根部锐利度与远端扩散柔和度（Contact-Hardening Soft Cone） |
 | **经典版光线步进步长** | `src/shaders/classic5TapShader.ts` (L159) | `0.012` | `0.003 ~ 0.012` | `Classic 5-Tap` 对照着色器的离散单步 UV 跨度 |
