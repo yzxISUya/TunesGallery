@@ -49,11 +49,13 @@ export const SONIC_CONTOURS_FRAGMENT_SHADER = /* glsl */ `
   varying float vWaveSweep;
 
   // 等高线疏密主参数：数值越小线条越稀疏留白，数值越大越密集（推荐区间：16.0 ~ 48.0）
-  const float CONTOUR_DENSITY = 32.0;
+  const float CONTOUR_DENSITY = 20.0;
+  // 等高线整体粗细倍率：1.0 为原细线基准，数值越大线条越粗（推荐区间：0.80 ~ 2.20）
+  const float CONTOUR_THICKNESS = 1.8;
   // 浅色主题（白石膏/白大理石）等高线颜色：RGB 数值越大越浅灰，越小越深黑（0.0=纯黑，0.5=中灰，0.88=接近石膏底色）
-  const vec3 LIGHT_CONTOUR_COLOR = vec3(0.46, 0.45, 0.435);
+  const vec3 LIGHT_CONTOUR_COLOR = vec3(0.40, 0.40, 0.40);
   // 浅色主题等高线浓度（不透明度倍率）：越小越淡雅柔和，越大对比越强（推荐区间：0.35 ~ 1.0）
-  const float LIGHT_CONTOUR_OPACITY = 0.62;
+  const float LIGHT_CONTOUR_OPACITY = 0.80;
 
   float decodeHeight16Lod0(sampler2D tex, vec2 uv) {
     vec4 raw = textureLod(tex, uv, 0.0);
@@ -109,8 +111,9 @@ export const SONIC_CONTOURS_FRAGMENT_SHADER = /* glsl */ `
     // Suppress flat background puddles (scaled to rawHeight gradient so sparse density never clips cheeks/forehead)
     float rawSlopeFw = fwidth(rawHeight);
     float flatGuard = smoothstep(0.00012, 0.00048, rawSlopeFw);
-    float moireGuardMinor = 1.0 - smoothstep(0.38, 0.82, fwMinor);
-    float moireGuardMajor = 1.0 - smoothstep(0.42, 0.88, fwMajor);
+    float widthGuardScale = max(CONTOUR_THICKNESS * 0.85, 1.0);
+    float moireGuardMinor = 1.0 - smoothstep(0.38, 0.82, fwMinor * widthGuardScale);
+    float moireGuardMajor = 1.0 - smoothstep(0.42, 0.88, fwMajor * widthGuardScale);
     float portraitSilhouette = smoothstep(0.010, 0.048, rawHeight) * reveal;
 
     float height = rawHeight * reveal;
@@ -240,8 +243,8 @@ export const SONIC_CONTOURS_FRAGMENT_SHADER = /* glsl */ `
     float lightExposure = clamp(diff * torchStr * 0.85 + keyDiff * 0.35 + pulseDiff * 0.5, 0.0, 1.0);
     float shadowSwell = mix(1.28, 0.58, lightExposure) * mix(1.22, 0.88, cavity);
 
-    float minorHalfWidth = 0.36 * shadowSwell;
-    float majorHalfWidth = 0.70 * shadowSwell;
+    float minorHalfWidth = 0.36 * CONTOUR_THICKNESS * shadowSwell;
+    float majorHalfWidth = 0.70 * CONTOUR_THICKNESS * shadowSwell;
 
     float minorLine = (1.0 - smoothstep(minorHalfWidth - 0.48, minorHalfWidth + 0.48, distMinor)) * flatGuard * moireGuardMinor;
     float majorLine = (1.0 - smoothstep(majorHalfWidth - 0.52, majorHalfWidth + 0.52, distMajor)) * flatGuard * moireGuardMajor;

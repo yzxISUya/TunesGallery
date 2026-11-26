@@ -148,9 +148,10 @@
 | **网格细分密度** | `src/components/BasReliefCanvas.tsx` (L598) | `[320, 210]` | `[256, 170] ~ [400, 260]` | 浮雕平面 Geometry 的网格分辨率。增大网格更平滑，但更吃 GPU 顶点算力 |
 | **演播室主光源方向** | `src/components/BasReliefCanvas.tsx` (L188) | `(-0.45, 0.62, 0.65)` | 归一化向量 | 全局定向主光的角度（X: 左右，Y: 上下，Z: 向外）。影响揭示区内的全局骨骼明暗 |
 | **高光镜面反射指数** | `src/components/BasReliefCanvas.tsx` (L193) | `28.0` | `16.0 ~ 64.0` | 石膏/大理石的受光锐利度。增大高光点更小更亮（似玉石），减小更发散（似粗陶） |
-| **等高线疏密频率 (CONTOUR_DENSITY)** | `src/shaders/sonicContoursShader.ts` (L52) | `32.0` | `16.0 ~ 48.0` | 控制 `Sonic Contours` 等高线总层数。减小更稀疏留白，增大更细密紧凑 |
-| **浅色等高线灰度色 (LIGHT_CONTOUR_COLOR)** | `src/shaders/sonicContoursShader.ts` (L54) | `vec3(0.46, 0.45, 0.435)` | `0.15 ~ 0.68` | 控制白石膏/白大理石下等高线的固有深浅。RGB 越大越浅灰，越小越深黑 |
-| **浅色等高线浓度 (LIGHT_CONTOUR_OPACITY)** | `src/shaders/sonicContoursShader.ts` (L56) | `0.62` | `0.35 ~ 1.00` | 控制浅色模式下等高线混入石膏底色的不透明度倍率 |
+| **等高线疏密频率 (CONTOUR_DENSITY)** | `src/shaders/sonicContoursShader.ts` (L52) | `30.0` | `16.0 ~ 48.0` | 控制 `Sonic Contours` 等高线总层数。减小更稀疏留白，增大更细密紧凑 |
+| **等高线粗细倍率 (CONTOUR_THICKNESS)** | `src/shaders/sonicContoursShader.ts` (L54) | `1.28` | `0.80 ~ 2.20` | 控制主/次等高线的屏幕像素宽度倍率（`1.0` 为原细线基准） |
+| **浅色等高线灰度色 (LIGHT_CONTOUR_COLOR)** | `src/shaders/sonicContoursShader.ts` (L56) | `vec3(0.40, 0.40, 0.40)` | `0.15 ~ 0.68` | 控制白石膏/白大理石下等高线的固有深浅。RGB 越大越浅灰，越小越深黑 |
+| **浅色等高线浓度 (LIGHT_CONTOUR_OPACITY)** | `src/shaders/sonicContoursShader.ts` (L58) | `0.80` | `0.35 ~ 1.00` | 控制浅色模式下等高线混入石膏底色的不透明度倍率 |
 | **软阴影虚拟浮雕深度** | `src/shaders/softConeFastShader.ts` (L181) | `1.35` | `0.80 ~ 2.00` | `Soft Cone Fast` 着色器下控制侧掠光自阴影投射长度的虚拟浮雕深度比例。增大阴影更修长戏剧化，减小更内敛 |
 | **软光锥接触半影初值** | `src/shaders/softConeFastShader.ts` (L200) | `0.015 + 0.25 * s` | `0.008 ~ 0.030` | 控制阴影根部锐利度与远端扩散柔和度（Contact-Hardening Soft Cone） |
 | **经典版光线步进步长** | `src/shaders/classic5TapShader.ts` (L159) | `0.012` | `0.003 ~ 0.012` | `Classic 5-Tap` 对照着色器的离散单步 UV 跨度 |
