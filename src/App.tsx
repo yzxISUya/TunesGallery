@@ -165,6 +165,7 @@ export function App() {
 
     audio.src = currentTrack.audioSrc;
     audio.load();
+    setCurrentTime(0);
 
     if (isPlaying) {
       audio.play().catch(() => {
@@ -189,8 +190,6 @@ export function App() {
       // Update direction, artist, and initial slide-in offset atomically in the same render!
       setSlideDirection(dir);
       setActiveArtist(targetArtist);
-      setCurrentTrack(targetArtist.tracks[0]);
-      setCurrentTime(0);
       setIsEntering(true);
 
       if (lenisRef.current && window.scrollY > 40) {
@@ -304,31 +303,50 @@ export function App() {
   const handleSelectTrackFromMenu = useCallback(
     (track: Track) => {
       setIsMenuOpen(false);
-      setCurrentTrack(track);
-      setIsPlaying(true);
+      if (track.id === currentTrack.id) {
+        if (!isPlaying) {
+          const audio = audioRef.current;
+          if (audio) {
+            audio
+              .play()
+              .then(() => setIsPlaying(true))
+              .catch((err) => {
+                console.error('Audio playback failed:', err);
+                setIsPlaying(false);
+              });
+          }
+        }
+      } else {
+        setCurrentTrack(track);
+        setIsPlaying(true);
+      }
       const el = document.getElementById(track.id);
       if (el && lenisRef.current) {
         lenisRef.current.scrollTo(el, { offset: -80 });
       }
     },
-    []
+    [currentTrack.id, isPlaying]
   );
 
+  const getPlayingArtistTracks = useCallback(() => {
+    return artists.find((a) => a.id === currentTrack.artistId)?.tracks ?? activeArtist.tracks;
+  }, [currentTrack.artistId, activeArtist.tracks]);
+
   const handlePrev = useCallback(() => {
-    const artistTracks = activeArtist.tracks;
+    const artistTracks = getPlayingArtistTracks();
     const idx = artistTracks.findIndex((t) => t.id === currentTrack.id);
     const prevIdx = idx >= 0 ? (idx - 1 + artistTracks.length) % artistTracks.length : 0;
     setCurrentTrack(artistTracks[prevIdx]);
     setIsPlaying(true);
-  }, [activeArtist.tracks, currentTrack.id]);
+  }, [getPlayingArtistTracks, currentTrack.id]);
 
   const handleNext = useCallback(() => {
-    const artistTracks = activeArtist.tracks;
+    const artistTracks = getPlayingArtistTracks();
     const idx = artistTracks.findIndex((t) => t.id === currentTrack.id);
     const nextIdx = idx >= 0 ? (idx + 1) % artistTracks.length : 0;
     setCurrentTrack(artistTracks[nextIdx]);
     setIsPlaying(true);
-  }, [activeArtist.tracks, currentTrack.id]);
+  }, [getPlayingArtistTracks, currentTrack.id]);
 
   const handleSeek = useCallback((time: number) => {
     const audio = audioRef.current;
