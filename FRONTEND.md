@@ -76,9 +76,9 @@
   - **纯文字且仅显示英文名**：只呈现全大写古典衬线英文字符（`EASON CHAN` / `KAY TSE` / `AGA`），以极致纯粹的文字作为展厅索引；
   - **固定视口与出界消隐**：定宽视口（`w-32 sm:w-40 md:w-48`）结合 `overflow-hidden` 与两端 16% 的 CSS 渐隐蒙版（`mask-image: linear-gradient(...)`），文字在切出视口边缘时如同掠过隐形门般丝滑渐隐消融；
   - **GPU 硬件加速轨道**：内部轨道基于 `translate3d(-${activeIdx * 100}%, 0, 0)` 驱动，并伴随切屏动能微缩反馈，与底层 3D 浮雕横向位移物理方向 100% 同步；
-* **右上角双控制矩阵**：
+* **右上角控制矩阵**：
+  - **着色器引擎选择器（Shader Selector）**：支持左右微箭头一键循环切换当前着色器，或点击 `Shader · <Label>` 展开半透明抽屉直接选用 `src/shaders/index.ts` 注册表中的任意着色器（内置 `Soft Cone` 柔光锥软阴影与 `Classic 5-Tap` 原版五步步进，支持无缝拓展新着色器）；
   - **环境脉冲开关（Pulse Toggle）**：控制后台是否随机激发低频自主微光脉冲；
-  - **材质主题开关（Theme Toggle）**：一键平滑过渡于黑曜石大理石与白石膏之间；
   - **曲目索引按钮（Index Trigger）**：附带精巧微缩签名标徽，展开全屏古典目录。
 
 ### 3.2 画廊曲目流（`src/components/TrackList.tsx`）
@@ -148,8 +148,10 @@
 | **网格细分密度** | `src/components/BasReliefCanvas.tsx` (L598) | `[320, 210]` | `[256, 170] ~ [400, 260]` | 浮雕平面 Geometry 的网格分辨率。增大网格更平滑，但更吃 GPU 顶点算力 |
 | **演播室主光源方向** | `src/components/BasReliefCanvas.tsx` (L188) | `(-0.45, 0.62, 0.65)` | 归一化向量 | 全局定向主光的角度（X: 左右，Y: 上下，Z: 向外）。影响揭示区内的全局骨骼明暗 |
 | **高光镜面反射指数** | `src/components/BasReliefCanvas.tsx` (L193) | `28.0` | `16.0 ~ 64.0` | 石膏/大理石的受光锐利度。增大高光点更小更亮（似玉石），减小更发散（似粗陶） |
-| **软阴影光线步进步长** | `src/components/BasReliefCanvas.tsx` (L171) | `0.0045` | `0.002 ~ 0.008` | 阴影步进步长。增大阴影投射更远，减小更贴近凹槽微阴影 |
-| **软阴影强度下限** | `src/components/BasReliefCanvas.tsx` (L181) | `0.32` | `0.20 ~ 0.50` | 最深自阴影的亮度下限。减小阴影更浓黑对比强烈，增大阴影更柔和透亮 |
+| **软阴影虚拟浮雕深度** | `src/shaders/softConeShader.ts` (L181) | `1.35` | `0.80 ~ 2.00` | `Soft Cone` 着色器下控制侧掠光自阴影投射长度的虚拟浮雕深度比例。增大阴影更修长戏剧化，减小更内敛 |
+| **软光锥接触半影初值** | `src/shaders/softConeShader.ts` (L207) | `0.014 + 0.24 * s` | `0.008 ~ 0.030` | 控制阴影根部锐利度与远端扩散柔和度（Contact-Hardening Soft Cone） |
+| **经典版光线步进步长** | `src/shaders/classic5TapShader.ts` (L159) | `0.012` | `0.003 ~ 0.012` | `Classic 5-Tap` 对照着色器的离散单步 UV 跨度 |
+| **软阴影强度下限** | `src/shaders/softConeShader.ts` (L214) | `0.34` | `0.20 ~ 0.50` | 最深自阴影的亮度下限。减小阴影更浓黑对比强烈，增大阴影更柔和透亮 |
 | **微观凹槽 AO 浓度** | `src/components/BasReliefCanvas.tsx` (L183) | `0.72 + 0.28 * cavity` | 权重可微调 | 控制 `cavity.png` 对瞳孔、发丝深缝的暗化程度。增大让眼神瞳仁更黑 |
 | **金缮裂纹微光强度** | `src/components/BasReliefCanvas.tsx` (L211) | `pow(vein, 2.8)` | `pow(vein, 2.0 ~ 3.5)` | 暗曜主题下金色裂纹的粗细与显现门槛。指数越大裂纹越纤细，越小越密集 |
 | **微观石膏平铺倍率 (uMicroScale)** | `src/components/BasReliefCanvas.tsx` (L360) | `7.2` | `5.0 ~ 12.0` | 控制微观石膏孔隙与颗粒在屏幕空间的平铺频率。越大颗粒越细密粉质，越小越粗粝 |

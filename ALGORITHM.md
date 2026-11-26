@@ -113,28 +113,27 @@ $$d^2 = (u - u_c)^2 \cdot \text{aspect}^2 + (v - v_c)^2 < r^2$$
 
 ---
 
-## 5. 高度场光线步进软阴影算法（Raymarched Heightfield Self-Shadowing）
+## 5. 高度场光线步进软阴影算法与可扩展多着色器架构（Raymarched Self-Shadowing & Shader Registry）
 
-为了在浅浮雕表面模拟深邃的雕刻凹凸遮挡，Fragment Shader 在片元沿当前虚拟光源方向进行 5 步离散光线步进（Raymarching）：
+### 5.1 模块化着色器热切换注册表（`src/shaders/`）
+项目将顶点与片元着色器解耦至 `src/shaders/` 注册表（`shaderPresets: ShaderPreset[]`），在 `BasReliefCanvas.tsx` 中共享 Uniform 缓冲并通过 `ShaderMaterial.needsUpdate` 实现零闪烁 WebGL Program 热切换：
+* **默认预设 `horizon-soft-cone`（柔光锥软阴影，`src/shaders/softConeShader.ts`）**：消除离散步进平行残影的次世代高度场软阴影实现；
+* **对照预设 `classic-5tap`（经典五步步进，`src/shaders/classic5TapShader.ts`）**：完整保留初始版 5 步固定跨度实现，供实时 A/B 对照；
+* **一键横向拓展**：未来新增任意着色器只需在 `src/shaders/index.ts` 的 `shaderPresets` 数组中追加一项，顶部控制栏选择器即自动生效。
 
-```glsl
-vec2 lightDirUv = normalize(uMouseUv - vUv + vec2(0.0001));
-float shadow = 0.0;
-float stepSize = 0.0045;
+### 5.2 柔光锥地平线软阴影算法（Horizon Soft-Cone with IGN Dithering）
+针对传统固定小步数（如 5 步、`stepSize = 0.012`）离散累加在窄凸脊（鼻梁、唇线）背光侧产生的多道平行残影与台阶色带，`softConeShader.ts` 从四个维度进行了物理重构：
 
-for (int i = 1; i <= 5; i++) {
-  float fi = float(i);
-  vec2 sampleUv = vPortraitUv + lightDirUv * (stepSize * fi);
-  float sampleH = texture2D(uHeightMap, sampleUv).r * currWeight * reveal;
-  float heightDiff = sampleH - height - (fi * 0.012);
-  if (heightDiff > 0.0) {
-    shadow += heightDiff * (1.1 / fi);
-  }
-}
-float selfShadow = clamp(1.0 - shadow * 3.2, 0.32, 1.0);
-```
-
-光线掠射过鼻翼、眼窝和锁骨时，在被遮挡表面产生极具物理真实感的微阴影。
+1. **真实 3D 光源斜率与各向同性 Cover UV 换算**：
+   根据三维点光源向量 $\mathbf{L} = \mathbf{P}_{\text{light}} - \mathbf{P}_{\text{world}}$ 动态计算归一化高度爬升斜率 $m_H = \frac{\max(L_z, 0.32)}{D_{\text{sculpt}} \cdot \|\mathbf{L}_{xy}\|}$（其中 $D_{\text{sculpt}} = 1.35$ 为浅浮雕虚拟深度增益），最大水平搜索距离为：
+   $$S_{\max} = \min\!\left(\frac{1.0 - H_P}{m_H}, \; 0.34\right)$$
+   当鼠标移至浮雕正上方（$\|\mathbf{L}_{xy}\| \to 0$）时，$S_{\max} \to 0$，阴影自然收拢归零；并通过 `uWorldToPortraitUv` 精确消除人像贴图宽高比造成的斜向步进偏角。
+2. **16 步近密远疏非线性步进 + 交错梯度噪声微抖动（IGN）**：
+   采用幂次步长 $t_i = \left(\frac{i + 0.08 + 0.92 \cdot \xi}{16}\right)^{1.35}$ 搭配 Jorge Jimenez 屏幕空间蓝噪声近似偏移 $\xi \in [0, 1)$，前段密集采样锁死微米级窄凸脊不漏采，同时彻底打破相邻像素的离散网格对齐共性。
+3. **接触硬化软光锥最大包络（Soft Cone `max` Envelope）**：
+   以随距离线性张开的半影宽度 $w(s) = 0.014 + 0.24 s$ 计算单步遮挡率，并取全路径最大值 $\text{occ} = \max_i(\text{stepOcc}_i)$ 替代离散求和累加，根除宽平台边缘的阶梯色带，呈现近实远虚的石膏馆射灯半影。
+4. **未揭示石壁早退裁剪（Early-Out Gate）**：
+   仅在 `reveal > 0.005` 的局部唤醒区域内执行 16-bit RG 高度采样，跳过屏幕上约 $85\%$ 的平整石墙像素，兼顾高画质与低带宽开销。
 
 ---
 

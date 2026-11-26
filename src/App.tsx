@@ -8,12 +8,14 @@ import { PlayerBar } from './components/PlayerBar';
 import { CurvedScrollbar } from './components/CurvedScrollbar';
 import { SplashScreen } from './components/SplashScreen';
 import { materials, MaterialPreset, defaultMaterial } from './data/materials';
+import { shaderPresets, ShaderPreset, defaultShader } from './shaders';
 
 export function App() {
   const [activeArtist, setActiveArtist] = useState<ArtistProfile>(artists[0]);
   const [slideDirection, setSlideDirection] = useState<-1 | 1>(1);
   const [activeMaterial, setActiveMaterial] = useState<MaterialPreset>(defaultMaterial);
   const [materialSlideDir, setMaterialSlideDir] = useState<-1 | 1>(1);
+  const [activeShader, setActiveShader] = useState<ShaderPreset>(defaultShader);
   const [isEntering, setIsEntering] = useState<boolean>(false);
   const [currentTrack, setCurrentTrack] = useState<Track>(artists[0].tracks[0]);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -256,6 +258,22 @@ export function App() {
     [activeMaterial.id]
   );
 
+  const handleSelectShader = useCallback((shaderId: string) => {
+    const target = shaderPresets.find((s) => s.id === shaderId);
+    if (target) {
+      setActiveShader(target);
+    }
+  }, []);
+
+  const handleCycleShader = useCallback(
+    (direction: -1 | 1) => {
+      const currentIdx = shaderPresets.findIndex((s) => s.id === activeShader.id);
+      const nextIdx = (currentIdx + direction + shaderPresets.length) % shaderPresets.length;
+      setActiveShader(shaderPresets[nextIdx]);
+    },
+    [activeShader.id]
+  );
+
   // Keyboard Left/Right arrow support for horizontal artist switching
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -417,6 +435,7 @@ export function App() {
         slideDirection={slideDirection}
         activeMaterial={activeMaterial}
         materialSlideDirection={materialSlideDir}
+        activeShader={activeShader}
         hotspots={activeArtist.hotspots}
         isPlaying={isPlaying}
         scrollProgress={scrollProgress}
@@ -453,9 +472,13 @@ export function App() {
         isPlaying={isPlaying}
         themeMode={themeMode}
         ambientPulseEnabled={ambientPulseEnabled}
+        shaders={shaderPresets}
+        activeShader={activeShader}
         isMenuOpen={isMenuOpen}
         onSelectArtist={handleSelectArtist}
         onCycleArtist={handleCycleArtist}
+        onSelectShader={handleSelectShader}
+        onCycleShader={handleCycleShader}
         onToggleAmbientPulse={() => setAmbientPulseEnabled((prev) => !prev)}
         onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
         onSelectTrackFromMenu={handleSelectTrackFromMenu}
