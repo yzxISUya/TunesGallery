@@ -916,7 +916,7 @@ export const kojimaTracks: Track[] = [
     coverUrl: createEditorialArtwork(21, 'I', "Don't Be So Serious", '不必如此凝重', '2017'),
     audioSrc: "/audio/Low Roar_1_Don't Be So Serious.mp3",
     lyricExcerpt: 'Watch your words turn to dust, as we forget, as we move on; still I refuse to let you slip away.',
-    commentary: '序章镜头拉远、歌名在苔原与黑岩间浮现的那一刻...Kojima 桑，你的品味我认可了',
+    commentary: '序章镜头拉远、歌名于苔原与黑岩间浮现...Kojima 桑，你的品味我认可了',
     layout: 'center-wide',
   },
   {

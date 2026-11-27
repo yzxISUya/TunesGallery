@@ -50,33 +50,35 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
   varying float vWaveSweep;
 
   // ===========================================================================
-  // 人类细尖钢笔排线素描核心参数 (Alphonse Dunn Fine-Nib Pen & Ink Config)
+  // 人类细尖钢笔排线素描核心参数 (Alphonse Dunn 3-Tier Quantized Pen & Ink)
   // ===========================================================================
-  // 全局钢笔排线基准密度：控制细钢笔平行线间距，数值越大排线越细腻绵密（推荐：165.0 ~ 235.0）
-  const float BASE_STROKE_DENSITY = 190.0;
-  // 手腕单笔纵向分段频率：控制单根钢笔线的起收笔长度，越大笔触越短促松动（推荐：10.0 ~ 18.0）
-  const float STROKE_SEG_FREQ = 13.8;
-  // 钢笔笔尖粗细基准倍率：模拟 0.15~0.35mm 针管笔/蘸水钢笔尖（推荐：0.75 ~ 1.35）
-  const float STROKE_THICKNESS = 0.80;
+  // 最深暗部（第 3 档 1.0x）基准线密；中灰第 2 档自动抽稀为 1.7x，大面积亮灰第 1 档抽稀为 3.0x 疏线（推荐：175.0 ~ 235.0）
+  const float BASE_STROKE_DENSITY = 198.0;
+  // 手腕单笔纵向分段频率：越小单根笔触越修长舒展，越大笔触越短促松动（推荐：10.0 ~ 18.0）
+  const float STROKE_SEG_FREQ = 13.2;
+  // 钢笔笔尖基准粗细倍率：主排线扎实清晰，副排线自动降权变细以凸显主方向（推荐：0.75 ~ 1.30）
+  const float STROKE_THICKNESS = 0.90;
+  // 副排线（交叉菱形网眼）出现比例总控：越小画面越以单向主排线为主导，越大交叉暗部越重（推荐：0.40 ~ 1.00）
+  const float CROSS_HATCH_AMOUNT = 0.78;
   // 五官与结构外轮廓细勾线强度：0.0=纯排线，1.0=自然钢笔起稿勾边，1.4=鲜明速写勾线
-  const float CONTOUR_LINE_STRENGTH = 0.80;
+  const float CONTOUR_LINE_STRENGTH = 0.65;
   // 顺应块面起伏的手腕微弧度：0.0=纯平行斜线，1.0=自然包裹五官/衣褶起伏（推荐：0.40 ~ 1.40）
-  const float FORM_FOLLOW_STRENGTH = 0.78;
+  const float FORM_FOLLOW_STRENGTH = 0.76;
   // 手绘松弛与不均匀度：控制邻线间距微抖、单笔长短错落与轻重笔压（推荐：0.30 ~ 0.85）
   const float STROKE_IRREGULARITY = 0.56;
-  // 受光面高光留白比例：越大亮部白纸/暗部黑卡留空越干脆透气（推荐：0.32 ~ 0.62）
-  const float HIGHLIGHT_RESERVE = 0.90;
-  // 干笔中段概率断触率：模拟钢笔快速掠过粗糙画纸凹谷时的中段飞白断触（0.0=不断触，推荐：0.18 ~ 0.42）
+  // 受光面高光留白比例：越大亮部白纸留空越广，调小则让 3.0x 稀疏细线更早轻掠过灰亮转折面（推荐：0.30 ~ 0.62）
+  const float HIGHLIGHT_RESERVE = 0.38;
+  // 干笔中段概率断触率：亮部疏线轻快掠过时断触率更高，暗部重压时更连贯（0.0=不断触，推荐：0.18 ~ 0.42）
   const float DRY_SKIP_PROBABILITY = 0.28;
   // 粗糙画纸对笔触边缘的刮擦毛边感：0.0=顺滑纸面，1.0=粗纹画纸干擦（推荐：0.25 ~ 0.80）
   const float DRY_SCRAPE_ROUGHNESS = 0.50;
   // [预留升级开关] 断触空白处点缀微墨点的概率：默认 0.0 关闭；调至 0.35~0.65 即开启断触点墨
-  const float DRY_SKIP_DOT_STRENGTH = 0.42;
+  const float DRY_SKIP_DOT_STRENGTH = 0.50;
 
   // 浅色主题（白纸/白石膏）古典铁胆钢笔墨色（微暖深炭黑）
-  const vec3 LIGHT_INK_COLOR = vec3(0.115, 0.110, 0.105);
+  const vec3 LIGHT_INK_COLOR = vec3(0.125, 0.120, 0.114);
   // 深色主题（黑卡纸）高光白钢笔墨色（樱花/百乐高光白笔微暖钛白）
-  const vec3 DARK_WHITE_INK_COLOR = vec3(0.94, 0.928, 0.902);
+  const vec3 DARK_WHITE_INK_COLOR = vec3(0.942, 0.930, 0.904);
 
   float decodeHeight16Lod0(sampler2D tex, vec2 uv) {
     vec4 raw = textureLod(tex, uv, 0.0);
@@ -103,11 +105,11 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
   }
 
   /**
-   * Evaluates one fine-nib pen-and-ink hatching pass:
-   * - Slender 0.15~0.35mm steel-nib gauge (builds rich darks via multi-angle cross-hatching, never fat woodcut bars!)
-   * - Finite wrist-length strokes with staggered starts/ends, slight wrist-flick angle variance & needle-sharp tips
-   * - Feathered tonal reach across the terminator (width tapers to razor hairline, zero Bayer barcode dithering)
-   * - Probabilistic mid-stroke dry-nib skip over rough paper valleys (with optional micro ink dot hook)
+   * Evaluates one fine-nib pen-and-ink hatching pass with quantized multi-tier track spacing
+   * and explicit Primary vs. Subordinate stroke hierarchy (weightMult):
+   * - tierMode == 3 (Hero Primary Layer): broad 3.0x sparse zone -> 1.7x midtone -> compact 1.0x shadow core
+   * - tierMode == 2 (Subordinate Cross Layer): 2.0x open diamond mesh -> 1.0x deep core diamond
+   * - tierMode == 1 (Restrained Crevice Accent): deepest occlusion only
    */
   float evalPenHatchLayer(
     vec2 isoUv,
@@ -123,10 +125,12 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     float musicRipple,
     float strokeAngle,
     float densityScale,
+    float weightMult,
     float curveSign,
-    float seed
+    float seed,
+    int tierMode
   ) {
-    if (layerTone <= 0.012) return 0.0;
+    if (layerTone <= 0.010) return 0.0;
 
     vec2 tDir = vec2(cos(strokeAngle), sin(strokeAngle));
     vec2 nDir = vec2(-tDir.y, tDir.x);
@@ -153,19 +157,75 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     float strokeId = floor(uCoord);
     float cellU = uCoord - strokeId;
 
-    // Subtle 3-4 line wrist cadence grouping
     float groupId = floor(strokeId * 0.29);
     vec2 hTrack = hash22(vec2(strokeId * 1.17, seed));
     vec2 hGroup = hash22(vec2(groupId * 1.73, seed + 9.1));
 
-    // Fine steel-nib duty cycle: ~13% width in airy halftones -> ~33% in heavy shadow strokes (never fat marker bars!)
-    float baseHalfDuty = mix(0.064, 0.168, layerTone * (0.45 + 0.55 * layerTone)) * STROKE_THICKNESS;
-    float toothScrape = 1.0 - paperValley * mix(0.38, 0.12, layerTone) * DRY_SCRAPE_ROUGHNESS;
+    // Quantized spacing tiers with generously expanded 3.0x sparse & 1.7x mid plateaus,
+    // holding 1.0x dense infill strictly for deep shadow cores!
+    float tierBase = 0.02;
+    float tierSpan = 0.50;
+    float trackLightTouch = 1.0;
+
+    if (tierMode == 3) {
+      float macro3 = floor(strokeId * 0.33333334);
+      int slot3 = int(clamp(floor(strokeId - macro3 * 3.0 + 0.5), 0.0, 2.0));
+      float superBlock = floor(macro3 * 0.16666667);
+      vec2 hSuper = hash22(vec2(superBlock * 2.13, seed + 3.7));
+      int anchorSlot = int(floor(hSuper.x * 1.99));
+      int relSlot = slot3 - anchorSlot;
+      if (relSlot < 0) relSlot += 3;
+
+      vec2 hMac3 = hash22(vec2(macro3 * 1.61, seed + 11.3));
+
+      if (relSlot == 0) {
+        // Tier 1 (3.0x wide spacing): dominates bright & mid halftones [0.008 .. 0.48]
+        tierBase = 0.008;
+        tierSpan = 0.16;
+        trackLightTouch = 0.84;
+      } else if (relSlot == 2 && hMac3.x < 0.77) {
+        // Tier 2 (1.7x medium spacing): models mid-to-shadow planes [0.48 .. 0.78]
+        tierBase = 0.48;
+        tierSpan = 0.18;
+        trackLightTouch = 0.96;
+      } else {
+        // Tier 3 (1.0x dense spacing): reserved strictly for the deepest shadow core [0.78 .. 0.96]
+        tierBase = 0.78;
+        tierSpan = 0.17;
+        trackLightTouch = 1.04;
+      }
+    } else if (tierMode == 2) {
+      float macro2 = floor(strokeId * 0.5);
+      int slot2 = int(clamp(floor(strokeId - macro2 * 2.0 + 0.5), 0.0, 1.0));
+      float superBlock2 = floor(macro2 * 0.22);
+      int anchor2 = int(floor(hash22(vec2(superBlock2 * 1.91, seed + 5.3)).x * 1.99));
+
+      if (slot2 == anchor2) {
+        // Cross Tier 1 (2.0x open diamond): light subordinate cross-strokes
+        tierBase = 0.02;
+        tierSpan = 0.28;
+        trackLightTouch = 0.90;
+      } else {
+        // Cross Tier 2 (1.0x tight diamond): only in the darkest core crevices
+        tierBase = 0.58;
+        tierSpan = 0.28;
+        trackLightTouch = 1.00;
+      }
+    }
+
+    // Slender fine-nib duty cycle: airy 0.044 hairlines in 3.0x sparse zones -> controlled 0.142 in deepest shadows
+    float pressureCurve = smoothstep(0.02, 0.95, layerTone);
+    float baseHalfDuty = mix(0.044, 0.142, pressureCurve * (0.42 + 0.58 * pressureCurve))
+                       * STROKE_THICKNESS * weightMult * trackLightTouch;
+    float toothScrape = 1.0 - paperValley * mix(0.45, 0.14, pressureCurve) * DRY_SCRAPE_ROUGHNESS;
     float creaseLift = 1.0 - grooveCut * 0.55;
+
+    // Brisker dry-nib skipping (1.45x) on light sparse strokes; firmer ink contact in deep shadows
+    float toneSkipMod = mix(1.45, 1.00, smoothstep(0.05, 0.46, layerTone))
+                      * mix(1.00, 0.26, smoothstep(0.68, 0.96, layerTone));
 
     float layerInk = 0.0;
 
-    // Two half-period staggered longitudinal stroke relays along each track
     for (int r = 0; r < 2; r++) {
       float fr = float(r);
       float sCoord = sRaw * STROKE_SEG_FREQ + hTrack.x * 6.73 + hGroup.x * 2.31 + fr * 0.5;
@@ -174,29 +234,24 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
 
       vec2 hSeg = hash22(vec2(strokeId * 1.39 + fr * 19.7, segId * 2.53 + seed));
 
-      // Feathered tonal reach: staggered stroke tips extend organically across shadow->light transitions
-      float reachRand = 0.62 * hSeg.y + 0.38 * hGroup.y;
-      float reachThresh = 0.01 + reachRand * 0.48;
+      float reachRand = 0.64 * hSeg.y + 0.36 * hGroup.y;
+      float reachThresh = tierBase + reachRand * tierSpan;
       float toneMargin = layerTone - reachThresh;
 
       if (toneMargin > 0.0) {
-        // Finite wrist stroke length: leaves subtle breathing gaps in halftones, knits smoothly in shadows
-        float segHalfLen = mix(0.25, 0.38, smoothstep(0.15, 0.78, layerTone))
+        float segHalfLen = mix(0.25, 0.38, smoothstep(0.16, 0.80, layerTone))
                          * (1.0 + (hSeg.x - 0.5) * 0.28 * STROKE_IRREGULARITY);
         float normS = abs(localS) / max(segHalfLen, 0.14);
 
         if (normS < 1.0) {
-          // Subtle per-stroke wrist flick slant so consecutive segments aren't collinear ruler tracks
-          float wristFlick = (fract(hSeg.x * 4.3 + hSeg.y) - 0.5) * 0.34 * STROKE_IRREGULARITY * localS;
-          float centerPos = 0.5 + ((hTrack.y - 0.5) * 0.24 + (hSeg.x - 0.5) * 0.18) * STROKE_IRREGULARITY + wristFlick;
+          float wristFlick = (fract(hSeg.x * 4.3 + hSeg.y) - 0.5) * 0.32 * STROKE_IRREGULARITY * localS;
+          float centerPos = 0.5 + ((hTrack.y - 0.5) * 0.22 + (hSeg.x - 0.5) * 0.16) * STROKE_IRREGULARITY + wristFlick;
           float distPx = abs(cellU - centerPos) * invFwU;
 
-          // Needle-sharp spindle taper at stroke entry & lift-off exit
           float spindle = 1.0 - normS * normS;
           float tipTaper = smoothstep(0.0, 0.36, spindle) * (0.32 + 0.68 * spindle);
-          // Width-based feathering into highlight reserve (never muddy semi-transparent alpha!)
-          float featherTaper = smoothstep(0.0, 0.14, toneMargin);
-          float pressureVar = mix(1.0, 0.76 + 0.48 * fract(hSeg.x * 3.71 + hSeg.y * 5.13), STROKE_IRREGULARITY);
+          float featherTaper = smoothstep(0.0, 0.11, toneMargin);
+          float pressureVar = mix(1.0, 0.78 + 0.44 * fract(hSeg.x * 3.71 + hSeg.y * 5.13), STROKE_IRREGULARITY);
 
           // Mid-stroke probabilistic dry-nib skip over rough paper valleys
           float dryNibPinch = 1.0;
@@ -208,9 +263,7 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
             float skipLocal = (skipCoord - skipCell) - 0.5;
             vec2 hSkip = hash22(vec2(strokeId * 1.93 + seed, skipCell * 2.69 + fr * 13.0));
 
-            float skipChance = DRY_SKIP_PROBABILITY
-                             * (0.42 + 1.25 * paperValley)
-                             * mix(1.0, 0.24, smoothstep(0.58, 0.94, layerTone));
+            float skipChance = DRY_SKIP_PROBABILITY * (0.42 + 1.25 * paperValley) * toneSkipMod;
 
             if (hSkip.x < skipChance) {
               float skipCenter = (hSkip.y - 0.5) * 0.24;
@@ -232,10 +285,9 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
           float halfWidthPx = effHalfDuty * invFwU;
 
           float strokeInk = 0.0;
-          if (halfWidthPx > 0.12) {
-            // Ensure sub-pixel fine hairlines on 1x displays stay crisp without vanishing
-            float aaCenter = max(halfWidthPx, 0.36);
-            float subPxGain = clamp(halfWidthPx / 0.36, 0.0, 1.0);
+          if (halfWidthPx > 0.09) {
+            float aaCenter = max(halfWidthPx, 0.35);
+            float subPxGain = clamp(halfWidthPx / 0.34, 0.0, 1.0);
             strokeInk = (1.0 - smoothstep(aaCenter - 0.48, aaCenter + 0.48, distPx)) * subPxGain;
           }
           layerInk = max(layerInk, max(strokeInk, skipDotInk));
@@ -243,9 +295,8 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
       }
     }
 
-    // Graceful anti-moire fallback only under extreme window minification (< 2.2px per period)
     float minification = smoothstep(0.46, 0.88, fwU);
-    return mix(layerInk, clamp(layerTone * 0.42, 0.0, 1.0), minification);
+    return mix(layerInk, clamp(layerTone * 0.32, 0.0, 1.0), minification);
   }
 
   void main() {
@@ -297,12 +348,10 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
       portraitNMid = normalize(portraitNMid);
     }
 
-    // Tight Mip-1.75 Difference-of-Gaussians isolates strictly 1~2px fine-nib anatomical lines
-    // without ever flood-filling wide hollows (like neck shadow or shirt folds)!
     float concavity = max(0.5 - cavity, 0.0) * 2.0;
     float convexity = max(cavity - 0.5, 0.0) * 2.0;
-    float fineCrease = max(cavityMid - cavity, 0.0) * 7.2;
-    float fineRidge = max(cavity - cavityMid, 0.0) * 7.2;
+    float fineCrease = max(cavityMid - cavity, 0.0) * 7.0;
+    float fineRidge = max(cavity - cavityMid, 0.0) * 7.0;
     float normalBreak = length(portraitN - portraitNMid);
     float edgeSlope = clamp(length(portraitN.xy), 0.0, 1.0);
 
@@ -312,7 +361,7 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     vec2 Jx = dFdx(isoUv);
     vec2 Jy = dFdy(isoUv);
     vec2 gradSmoothH = vec2(dFdx(smoothH), dFdy(smoothH));
-    float heightCliff = fwidth(rawHeight) * 42.0;
+    float heightCliff = fwidth(rawHeight) * 40.0;
 
     float portraitMask = smoothstep(0.008, 0.044, rawHeight) * smoothstep(0.02, 0.36, reveal);
     vec3 wallN = textureLod(uWallNormalMap, vUv, 0.0).rgb * 2.0 - 1.0;
@@ -367,21 +416,18 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     float torchStr = mix(uPrevTorchStr, uCurrTorchStr, uMaterialMix);
     vec3 blendedBaseColor = mix(uPrevBaseColor, uCurrBaseColor, uMaterialMix);
 
-    // Amplify 2.5D bas-relief XY normal tilt into full 3D sculptural roundness so cheeks,
-    // brows, nose bridge & chin develop rich chiaroscuro halftones instead of flat frontal wash!
-    vec3 fullRoundN = normalize(vec3(blendedN.xy * mix(1.0, 2.55, reveal), blendedN.z));
+    // Balanced sculptural roundness: preserves open sunlit planes across face & shirt!
+    vec3 fullRoundN = normalize(vec3(blendedN.xy * mix(1.0, 2.10, reveal), blendedN.z));
 
-    // 3. Raking Chiaroscuro Light & 8-Tap Horizon Soft-Cone Self-Shadowing
+    // 3. Open Studio Chiaroscuro Light & 8-Tap Horizon Soft-Cone Self-Shadowing
     vec3 lightVec = uLightPos - vWorldPos;
     float dist = length(lightVec);
     vec3 lightDir = lightVec / max(dist, 1e-4);
-    // Preserve classical 3/4 raking sculptural angle even when cursor hovers directly over the face,
-    // while dynamically steering light direction as the cursor orbits around the portrait!
-    vec3 sketchLightDir = normalize(vec3(lightVec.xy * 1.45 + vec2(-0.56, 0.46), 0.48));
+    vec3 sketchLightDir = normalize(vec3(lightVec.xy * 1.35 + vec2(-0.48, 0.40), 0.60));
 
     vec3 pulseVec = uPulseLightPos - vWorldPos;
     float pulseDist = length(pulseVec);
-    vec3 pulseDir = normalize(vec3(pulseVec.xy * 1.40 + vec2(-0.35, 0.35), 0.52));
+    vec3 pulseDir = normalize(vec3(pulseVec.xy * 1.35 + vec2(-0.32, 0.32), 0.58));
     float pulseFalloff = smoothstep(2.4, 0.2, pulseDist) * uPulseStrength;
 
     float rawTorchProx = smoothstep(2.15, 0.15, dist);
@@ -425,46 +471,47 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
 
         float shadowFade = smoothstep(0.008, 0.12, directTorch);
         float shapedOcc = occ * occ * (3.0 - 2.0 * occ);
-        float shadowFloor = mix(0.05, 0.18, uTheme);
+        float shadowFloor = mix(0.05, 0.22, uTheme);
         selfShadow = mix(1.0, shadowFloor, shapedOcc * reveal * shadowFade);
       }
     }
 
-    float cleanAo = mix(1.0, 0.68 + 0.32 * cavity, reveal);
-    vec3 keyDir = normalize(vec3(-0.68, 0.56, 0.47));
+    float cleanAo = mix(1.0, 0.76 + 0.24 * cavity, reveal);
+    vec3 keyDir = normalize(vec3(-0.56, 0.50, 0.66));
     float cleanDiff = max(dot(fullRoundN, sketchLightDir), 0.0) * selfShadow * cleanAo;
     float cleanPulseDiff = max(dot(fullRoundN, pulseDir), 0.0) * pulseFalloff * cleanAo;
     float cleanKeyDiff = max(dot(fullRoundN, keyDir), 0.0) * cleanAo;
 
     // =========================================================================
-    // 4. Sculptural Chiaroscuro Drivers (Light Black Pen vs Dark White Pen)
+    // 4. Airy Paper-First Chiaroscuro Drivers (Generous White & 3.0x Sparse Zone!)
     // =========================================================================
-    // Light Mode: studio 3/4 key + interactive cursor raking light -> never blows out eyes/nose on hover!
+    // Light Mode: brighter open exposure + concave gamma (1.42) keeps ~75% of portrait in
+    // pure white paper + airy 3.0x/1.7x single hatching, reserving 1.0x & cross-hatch for true deep shadows!
     float litExposure = mix(
-      cleanKeyDiff * 0.96 + 0.03,
-      cleanDiff * 0.68 + cleanKeyDiff * 0.34 + cleanPulseDiff * 0.32,
+      cleanKeyDiff * 0.96 + 0.04,
+      cleanDiff * 0.69 + cleanKeyDiff * 0.36 + cleanPulseDiff * 0.34 + 0.02,
       clamp(torchFalloff * 1.05, 0.0, 1.0)
     );
-    float litRimClear = convexity * smoothstep(0.42, 0.78, litExposure) * 0.22;
-    float rawShade = (1.0 - litExposure) * 0.98 + (1.0 - selfShadow) * 0.36 + concavity * 0.20 - litRimClear;
-    float reserveCutoff = mix(0.08, 0.35, HIGHLIGHT_RESERVE);
-    float lightInkDrive = pow(smoothstep(reserveCutoff, 0.92, rawShade), 0.88);
+    float litRimClear = convexity * smoothstep(0.40, 0.76, litExposure) * 0.22;
+    float rawShade = (1.0 - litExposure) * 0.96 + (1.0 - selfShadow) * 0.34 + concavity * 0.17 - litRimClear;
+    float reserveCutoff = mix(0.06, 0.34, HIGHLIGHT_RESERVE);
+    float lightInkDrive = pow(smoothstep(reserveCutoff, 0.95, rawShade), 1.30);
 
-    // Dark Mode: White Gel Pen Highlight Sketch on Black Cardstock
+    // Dark Mode Mirror: broad 3.0x/1.7x white strokes across lit planes, compact 1.0x & subtle diamond only on peak highlights
     float effDarkTorch = clamp(mix(0.92, torchStr, 0.35), 0.80, 1.10);
     float darkIllum = mix(
       cleanKeyDiff * 0.96,
-      cleanDiff * effDarkTorch * 0.84 + cleanKeyDiff * 0.34 + cleanPulseDiff * 0.42,
+      cleanDiff * effDarkTorch * 0.82 + cleanKeyDiff * 0.32 + cleanPulseDiff * 0.42,
       clamp(torchFalloff * 1.05, 0.0, 1.0)
     );
-    float ridgeCatch = convexity * smoothstep(0.16, 0.58, darkIllum) * 0.34;
+    float ridgeCatch = convexity * smoothstep(0.18, 0.62, darkIllum) * 0.32;
     float darkGrooveCut = smoothstep(0.10, 0.34, concavity);
     float rawWhiteSignal = (darkIllum + ridgeCatch)
                          * mix(0.04, 1.0, selfShadow * selfShadow)
                          * (1.0 - darkGrooveCut * 0.92)
                          * (0.56 + 0.44 * normFalloff);
-    float darkReserveCutoff = mix(0.09, 0.35, HIGHLIGHT_RESERVE);
-    float darkWhiteDrive = pow(smoothstep(darkReserveCutoff, 0.92, rawWhiteSignal), 1.06);
+    float darkReserveCutoff = mix(0.08, 0.36, HIGHLIGHT_RESERVE);
+    float darkWhiteDrive = pow(smoothstep(darkReserveCutoff, 0.95, rawWhiteSignal), 1.24);
 
     float activeDrive = mix(darkWhiteDrive, lightInkDrive, uTheme);
     float activeGrooveCut = mix(darkGrooveCut, smoothstep(0.32, 0.62, concavity), uTheme);
@@ -472,7 +519,6 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     float strokeLayer1 = 0.0;
     float strokeLayer2 = 0.0;
     float strokeLayer3 = 0.0;
-    float strokeLayer4 = 0.0;
     float contourInk = 0.0;
 
     if (portraitMask > 0.008) {
@@ -480,7 +526,6 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
       float paperValley = clamp((0.55 - microGrain) * 0.68 + (0.62 - fineTooth) * 0.86, 0.0, 1.0);
       float wristWaveBase = paperNoise(isoUv * 7.6 + 3.1) - 0.5;
 
-      // Subtle living-sketchbook nib breath when audio is playing
       float sonicWave = sin(dot(isoUv, vec2(9.5, 6.2)) - uSonicPhase * 2.2);
       float musicRipple = 1.0 + uIsPlaying * sonicWave * 0.07;
 
@@ -491,27 +536,24 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
         float contourSkipNoise = paperNoise(isoUv * 105.0 + 17.4);
         float cStr = clamp(CONTOUR_LINE_STRENGTH, 0.35, 1.6);
 
-        // Light Mode: core features (eyes, pupils, nostrils, lips) stay crisp even under direct light,
-        // while minor lit skin/cloth edges thin out with lost-and-found dry-nib breaks!
-        float shadeWeight = clamp(1.0 - litExposure * 0.82 + (1.0 - selfShadow) * 0.48, 0.0, 1.0);
-        float creaseGateL = mix(0.32, 0.18, shadeWeight) / cStr;
+        float shadeWeight = clamp(1.0 - litExposure * 0.85 + (1.0 - selfShadow) * 0.48, 0.0, 1.0);
+        float creaseGateL = mix(0.35, 0.20, shadeWeight) / cStr;
         float creaseLineL = smoothstep(creaseGateL, creaseGateL + 0.20, fineCrease);
 
-        float silSignalL = normalBreak * 1.55 + heightCliff * smoothstep(0.48, 0.82, edgeSlope);
-        float silGateL = mix(0.62, 0.36, shadeWeight) / sqrt(cStr);
+        float silSignalL = normalBreak * 1.50 + heightCliff * smoothstep(0.50, 0.84, edgeSlope);
+        float silGateL = mix(0.66, 0.38, shadeWeight) / sqrt(cStr);
         float silLineL = smoothstep(silGateL, silGateL + 0.25, silSignalL) * smoothstep(0.015, 0.050, rawHeight);
 
         float litContourSkip = smoothstep(0.18 * DRY_SKIP_PROBABILITY, 0.52 * DRY_SKIP_PROBABILITY + 0.06,
                                           contourSkipNoise + shadeWeight * 0.38 + fineCrease * 0.55);
         float lightContour = max(creaseLineL, silLineL) * litContourSkip;
 
-        // Dark Mode: crisp white gel-pen catch-lights on lit rims + subtle reflected whisper on shadow-side eye/jaw
-        float litRimWeight = clamp(darkIllum * 1.15, 0.0, 1.0) * mix(0.12, 1.0, selfShadow);
-        float rimGateD = mix(0.46, 0.20, litRimWeight) / cStr;
+        float litRimWeight = clamp(darkIllum * 1.12, 0.0, 1.0) * mix(0.10, 1.0, selfShadow);
+        float rimGateD = mix(0.48, 0.21, litRimWeight) / cStr;
         float rimLineD = smoothstep(rimGateD, rimGateD + 0.20, fineRidge);
 
-        float silGateD = mix(0.72, 0.40, litRimWeight) / sqrt(cStr);
-        float silLineD = smoothstep(silGateD, silGateD + 0.25, silSignalL) * smoothstep(0.18, 0.54, litRimWeight);
+        float silGateD = mix(0.74, 0.42, litRimWeight) / sqrt(cStr);
+        float silLineD = smoothstep(silGateD, silGateD + 0.25, silSignalL) * smoothstep(0.20, 0.56, litRimWeight);
 
         float darkContourSkip = smoothstep(0.18 * DRY_SKIP_PROBABILITY, 0.52 * DRY_SKIP_PROBABILITY + 0.06,
                                            contourSkipNoise + litRimWeight * 0.38 + fineRidge * 0.50);
@@ -524,52 +566,43 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
       }
 
       // -----------------------------------------------------------------------
-      // B. Four-Stage Fine-Nib Progressive Cross-Hatching (Zero Flat Bucket Fill!)
+      // B. Clear Primary-Dominant Hatching Hierarchy (Hero Layer 1 + Restrained Cross Accents)
       // -----------------------------------------------------------------------
-      if (activeDrive > 0.008) {
-        // Layer 1: Primary ergonomic right-handed diagonal (+38 deg) — delicate halftones & form turn
-        float tone1 = smoothstep(0.0, 0.62, activeDrive);
+      if (activeDrive > 0.006) {
+        // Layer 1 (HERO PRIMARY +38 deg, weight 1.05x): carries ~75% of tonal modeling via 3.0x -> 1.7x -> 1.0x spacing!
+        float tone1 = smoothstep(0.0, 0.94, activeDrive);
         strokeLayer1 = evalPenHatchLayer(
           isoUv, Jx, Jy, gradSmoothH, smoothH, macroN, activeGrooveCut,
           tone1, paperValley, wristWaveBase, musicRipple,
-          0.6632, 1.00, 1.00, 13.7
+          0.6632, 1.00, 1.05, 1.00, 13.7, 3
         );
 
-        // Layer 2: Acute lozenge cross-hatch (+12 deg -> 26 deg diamond mesh) — core shadow & upper mid-darks
-        float tone2 = smoothstep(0.32, 0.82, activeDrive);
-        if (tone2 > 0.012) {
+        // Layer 2 (SUBORDINATE +13 deg, thinner 0.76x weight, looser 0.84x density):
+        // Enters ONLY inside true shadows (> 0.56), mostly keeping open 2.0x diamond spacing!
+        float tone2 = smoothstep(0.56, 0.98, activeDrive) * CROSS_HATCH_AMOUNT;
+        if (tone2 > 0.010) {
           strokeLayer2 = evalPenHatchLayer(
             isoUv, Jx, Jy, gradSmoothH, smoothH, macroN, activeGrooveCut,
             tone2, paperValley, -wristWaveBase, musicRipple,
-            0.2094, 0.95, 0.80, 47.3
+            0.2269, 0.84, 0.76, 0.78, 47.3, 2
           );
         }
 
-        // Layer 3: Counter-diagonal cross-hatch (-26 deg) — deep form & cast shadows
-        float tone3 = smoothstep(0.58, 0.95, activeDrive);
-        if (tone3 > 0.012) {
+        // Layer 3 (DEEP OCCLUSION ACCENT -25 deg, delicate 0.72x weight):
+        // Strictly confined to the deepest ~12% cast-shadow crevices (> 0.82)!
+        float tone3 = smoothstep(0.82, 1.00, activeDrive) * CROSS_HATCH_AMOUNT;
+        if (tone3 > 0.010) {
           strokeLayer3 = evalPenHatchLayer(
             isoUv, Jx, Jy, gradSmoothH, smoothH, macroN, activeGrooveCut,
             tone3, paperValley, wristWaveBase * 0.85, musicRipple,
-            -0.4538, 0.90, 0.62, 89.1
-          );
-        }
-
-        // Layer 4: Steep accent hatch (+68 deg) — deepest occlusion crevices (builds rich darks with breathing paper pinpoints!)
-        float tone4 = smoothstep(0.78, 1.00, activeDrive);
-        if (tone4 > 0.012) {
-          strokeLayer4 = evalPenHatchLayer(
-            isoUv, Jx, Jy, gradSmoothH, smoothH, macroN, activeGrooveCut,
-            tone4, paperValley, -wristWaveBase * 0.7, musicRipple,
-            1.1868, 1.06, 0.50, 131.9
+            -0.4363, 0.78, 0.72, 0.60, 89.1, 1
           );
         }
       }
     }
 
-    // True multi-pass pen ink accumulation (zero flat comic-book puddle!)
-    float hatchInk = 1.0 - (1.0 - strokeLayer1) * (1.0 - strokeLayer2) * (1.0 - strokeLayer3) * (1.0 - strokeLayer4);
-    float totalInk = clamp(max(hatchInk, contourInk * 0.94) * portraitMask, 0.0, 1.0);
+    float hatchInk = 1.0 - (1.0 - strokeLayer1) * (1.0 - strokeLayer2) * (1.0 - strokeLayer3);
+    float totalInk = clamp(max(hatchInk, contourInk * 0.92) * portraitMask, 0.0, 1.0);
 
     // =========================================================================
     // MODE A: WHITE GEL PEN HIGHLIGHT SKETCH ON BLACK CARDSTOCK (uTheme = 0.0)
@@ -597,12 +630,11 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     float paperTorchWarmth = max(dot(wallGrainN, lightDir), 0.0) * directTorch * 0.08;
     vec3 lightPaper = sketchPaperBase * (1.0 + paperToothShade + paperTorchWarmth);
 
-    // Crisp iron-gall ink: clean dark sepia-black in single hairlines, deepest velvet black where cross-hatching overlaps
-    float overlapRichness = clamp(strokeLayer1 * strokeLayer2 + strokeLayer2 * strokeLayer3 + strokeLayer3 * strokeLayer4 + contourInk * 0.4, 0.0, 1.0);
-    vec3 blackPenInk = mix(LIGHT_INK_COLOR + vec3(0.045, 0.042, 0.038), LIGHT_INK_COLOR * 0.52, overlapRichness);
+    float overlapRichness = clamp(strokeLayer1 * strokeLayer2 + strokeLayer2 * strokeLayer3 + contourInk * 0.38, 0.0, 1.0);
+    vec3 blackPenInk = mix(LIGHT_INK_COLOR + vec3(0.045, 0.042, 0.038), LIGHT_INK_COLOR * 0.55, overlapRichness);
 
-    vec3 finalLight = mix(lightPaper, blackPenInk, totalInk * 0.94);
-    finalLight = clamp(finalLight, 0.05, 0.98);
+    vec3 finalLight = mix(lightPaper, blackPenInk, totalInk * 0.92);
+    finalLight = clamp(finalLight, 0.06, 0.98);
 
     vec3 color = mix(finalDark, finalLight, uTheme);
     gl_FragColor = vec4(color, 1.0);
@@ -615,7 +647,7 @@ export const bargueHatchingShader: ShaderPreset = {
   name: '古典炭精速写',
   shortLabel: 'Bargue Sketch',
   englishName: 'BARGUE HATCH',
-  description: '现代细尖钢笔斜向微弧排线与五官虚实勾边，兼具高光留白、干笔飞白概率断触与黑卡白钢笔速写。',
+  description: '主次分明的三档同轨倍距钢笔排线（3:1.7:1 亮疏暗密），克制局部锐角副排线，兼具虚实勾边、干笔断触与黑卡白钢笔速写。',
   vertexShader: BASE_RELIEF_VERTEX_SHADER,
   fragmentShader: BARGUE_HATCHING_FRAGMENT_SHADER,
 };
