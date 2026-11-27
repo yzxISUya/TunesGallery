@@ -8,14 +8,15 @@ import { PlayerBar } from './components/PlayerBar';
 import { CurvedScrollbar } from './components/CurvedScrollbar';
 import { SplashScreen } from './components/SplashScreen';
 import { materials, MaterialPreset, defaultMaterial } from './data/materials';
-import { shaderPresets, ShaderPreset, defaultShader } from './shaders';
+import { shaderPresets, defaultShader } from './shaders';
 
 export function App() {
   const [activeArtist, setActiveArtist] = useState<ArtistProfile>(artists[0]);
   const [slideDirection, setSlideDirection] = useState<-1 | 1>(1);
   const [activeMaterial, setActiveMaterial] = useState<MaterialPreset>(defaultMaterial);
   const [materialSlideDir, setMaterialSlideDir] = useState<-1 | 1>(1);
-  const [activeShader, setActiveShader] = useState<ShaderPreset>(defaultShader);
+  const [activeShaderId, setActiveShaderId] = useState<string>(defaultShader.id);
+  const activeShader = shaderPresets.find((s) => s.id === activeShaderId) ?? defaultShader;
   const [isEntering, setIsEntering] = useState<boolean>(false);
   const [currentTrack, setCurrentTrack] = useState<Track>(artists[0].tracks[0]);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -259,19 +260,18 @@ export function App() {
   );
 
   const handleSelectShader = useCallback((shaderId: string) => {
-    const target = shaderPresets.find((s) => s.id === shaderId);
-    if (target) {
-      setActiveShader(target);
+    if (shaderPresets.some((s) => s.id === shaderId)) {
+      setActiveShaderId(shaderId);
     }
   }, []);
 
   const handleCycleShader = useCallback(
     (direction: -1 | 1) => {
-      const currentIdx = shaderPresets.findIndex((s) => s.id === activeShader.id);
+      const currentIdx = Math.max(0, shaderPresets.findIndex((s) => s.id === activeShaderId));
       const nextIdx = (currentIdx + direction + shaderPresets.length) % shaderPresets.length;
-      setActiveShader(shaderPresets[nextIdx]);
+      setActiveShaderId(shaderPresets[nextIdx].id);
     },
-    [activeShader.id]
+    [activeShaderId]
   );
 
   // Keyboard Left/Right arrow support for horizontal artist switching

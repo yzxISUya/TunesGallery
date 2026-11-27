@@ -189,7 +189,7 @@ export const CLASSIC_5TAP_FRAGMENT_SHADER = /* glsl */ `
     // =========================================================================
     // MODE A: OBSIDIAN DARK MARBLE & RAW SANDSTONE (Faithful to nocturnal stones)
     // =========================================================================
-    vec3 darkStoneAlbedo = blendedBaseColor * (0.85 + 0.35 * microGrain) + blendedTexColor * blendedTexColor * 0.45;
+    vec3 darkStoneAlbedo = blendedBaseColor * clamp(1.0 + (microGrain - 0.5) * microAlbedoStr * 1.45, 0.45, 1.75);
     vec3 darkWall = darkStoneAlbedo;
     vec3 sculptedStone = mix(darkWall, darkWall * 2.8 + vec3(0.16, 0.15, 0.14), height * 0.85 + vein * 0.18 * reveal);
 
@@ -239,7 +239,7 @@ export const CLASSIC_5TAP_FRAGMENT_SHADER = /* glsl */ `
 
 export const classic5TapShader: ShaderPreset = {
   id: 'classic-5tap',
-  roman: 'III',
+  roman: 'IV',
   name: '经典五步步进',
   shortLabel: 'Classic 5-Tap',
   englishName: 'CLASSIC 5-TAP',

@@ -181,16 +181,22 @@ export function getSharedMicroPlasterTexture(): THREE.Texture {
 const textureLoader = new THREE.TextureLoader();
 const reliefCache = new Map<string, Promise<ReliefMaps>>();
 
-function loadTextureAsync(url: string): Promise<THREE.Texture> {
+function loadTextureAsync(url: string, withMipmaps = false): Promise<THREE.Texture> {
   return new Promise((resolve, reject) => {
     textureLoader.load(
       url,
       (tex) => {
         tex.wrapS = THREE.ClampToEdgeWrapping;
         tex.wrapT = THREE.ClampToEdgeWrapping;
-        tex.minFilter = THREE.LinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.generateMipmaps = false;
+        if (withMipmaps) {
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.generateMipmaps = true;
+        } else {
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.generateMipmaps = false;
+        }
         resolve(tex);
       },
       undefined,
@@ -288,10 +294,12 @@ export function loadArtistReliefMaps(reliefDir: string): Promise<ReliefMaps> {
   if (cached) return cached;
 
   const promise = (async () => {
+    // Enable hardware mipmaps on normal.png & cavity.png (never on RG16 packed height!)
+    // so multi-tap patch shaders can sample compact L1-cache-resident Lod 4.0 (~36 KB vs 19 MB)
     const [normalTex, heightTex, cavityTex] = await Promise.all([
-      loadTextureAsync(`${reliefDir}/normal.png`),
-      loadTextureAsync(`${reliefDir}/height_rg16.png`),
-      loadTextureAsync(`${reliefDir}/cavity.png`),
+      loadTextureAsync(`${reliefDir}/normal.png`, true),
+      loadTextureAsync(`${reliefDir}/height_rg16.png`, false),
+      loadTextureAsync(`${reliefDir}/cavity.png`, true),
     ]);
 
     const { wallNormal, vein } = getSharedWallMaps(512);

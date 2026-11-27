@@ -45,7 +45,7 @@ test-results/
 # public/audio/*.mp3
 teach/
 .obsidian/
-note/
+docs/
 # Offline tools & temporary vector assets
 scripts/trace_signature.py
 scripts/signature.svg

@@ -135,14 +135,19 @@ function SculpturalBasRelief({
 
   const activeShaderIdRef = useRef<string>(activeShader.id);
 
-  // Hot-swap WebGL ShaderMaterial program cleanly when activeShader changes
+  // Hot-swap WebGL ShaderMaterial program on both preset switch AND Vite HMR GLSL edits
   useEffect(() => {
-    if (!shaderMatRef.current) return;
-    if (activeShaderIdRef.current !== activeShader.id) {
+    const mat = shaderMatRef.current;
+    if (!mat) return;
+    if (
+      activeShaderIdRef.current !== activeShader.id ||
+      mat.vertexShader !== activeShader.vertexShader ||
+      mat.fragmentShader !== activeShader.fragmentShader
+    ) {
       activeShaderIdRef.current = activeShader.id;
-      shaderMatRef.current.vertexShader = activeShader.vertexShader;
-      shaderMatRef.current.fragmentShader = activeShader.fragmentShader;
-      shaderMatRef.current.needsUpdate = true;
+      mat.vertexShader = activeShader.vertexShader;
+      mat.fragmentShader = activeShader.fragmentShader;
+      mat.needsUpdate = true;
     }
   }, [activeShader]);
 

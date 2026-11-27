@@ -1,12 +1,14 @@
 import { ShaderPreset } from './types';
 import { softConeFastShader } from './softConeFastShader';
 import { sonicContoursShader } from './sonicContoursShader';
+import { bargueHatchingShader } from './bargueHatchingShader';
 import { classic5TapShader } from './classic5TapShader';
 
 export type { ShaderPreset } from './types';
 export { BASE_RELIEF_VERTEX_SHADER } from './commonVertex';
 export { softConeFastShader } from './softConeFastShader';
 export { sonicContoursShader } from './sonicContoursShader';
+export { bargueHatchingShader } from './bargueHatchingShader';
 export { classic5TapShader } from './classic5TapShader';
 
 /**
@@ -18,6 +20,7 @@ export { classic5TapShader } from './classic5TapShader';
 export const shaderPresets: ShaderPreset[] = [
   softConeFastShader,
   sonicContoursShader,
+  bargueHatchingShader,
   classic5TapShader,
 ];
 

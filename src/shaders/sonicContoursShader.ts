@@ -263,8 +263,8 @@ export const SONIC_CONTOURS_FRAGMENT_SHADER = /* glsl */ `
     // =========================================================================
     // MODE A: NOCTURNAL VINYL & GILDED SONIC CONTOURS (Obsidian Dark Theme)
     // =========================================================================
-    vec3 darkStoneAlbedo = blendedBaseColor * (0.85 + 0.35 * microGrain) + blendedTexColor * blendedTexColor * 0.40;
-    vec3 sculptedDark = mix(darkStoneAlbedo, darkStoneAlbedo * 2.1 + vec3(0.08, 0.075, 0.07), height * 0.65);
+    vec3 darkStoneAlbedo = blendedBaseColor * clamp(1.0 + (microGrain - 0.5) * microAlbedoStr * 1.45, 0.45, 1.75);
+    vec3 sculptedDark = mix(darkStoneAlbedo, darkStoneAlbedo * 2.2 + vec3(0.085, 0.080, 0.074), height * 0.65);
 
     vec3 darkLit = darkStoneAlbedo * 0.75 + max(dot(normal, lightDir), 0.0) * directTorch * 0.04;
     // Subdued sculptural volume underneath so luminous sonic grooves take center stage
