@@ -63,16 +63,16 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
 
   return (
     <div
-      className={`fixed bottom-0 left-0 right-0 z-40 px-8 md:px-12 pb-6 pt-10 bg-gradient-to-t ${barGradient} pointer-events-none transition-colors duration-500 ${textColor}`}
+      className={`fixed bottom-0 left-0 right-0 z-40 px-4 sm:px-8 md:px-12 pb-5 sm:pb-6 pt-10 bg-gradient-to-t ${barGradient} pointer-events-none transition-colors duration-500 ${textColor}`}
     >
-      <div className="w-full flex flex-col md:flex-row items-center justify-between gap-4 pointer-events-auto">
+      <div className="w-full flex flex-col md:flex-row items-center justify-between gap-3.5 md:gap-5 pointer-events-auto">
         {/* Bottom-Left: Minimalist Pure-Text Material Sliding Window (与左上角歌手窗口完全对称) */}
-        <div className="flex items-center justify-between w-full md:w-auto gap-4 sm:gap-6">
-          <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex items-center justify-between w-full md:w-auto gap-2 sm:gap-6 min-w-0 md:shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
             {/* Left Arrow Button */}
             <button
               onClick={() => onCycleMaterial?.(-1)}
-              className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+              className={`p-1 sm:p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
                 isLight
                   ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
                   : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
@@ -96,7 +96,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
 
             {/* Fixed-Width Sliding Viewport with bilateral gradient fade masks */}
             <div
-              className="relative overflow-hidden w-36 sm:w-44 md:w-52 h-7 flex items-center select-none"
+              className="relative overflow-hidden w-36 sm:w-44 md:w-52 h-6 sm:h-7 flex items-center select-none"
               style={{
                 maskImage:
                   'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
@@ -125,7 +125,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                       className="w-full shrink-0 flex items-center justify-center text-center cursor-pointer px-1"
                     >
                       <span
-                        className={`font-serif-display text-[12px] sm:text-[13px] tracking-[0.16em] uppercase whitespace-nowrap transition-all duration-500 ${
+                        className={`font-serif-display text-[11px] sm:text-[13px] tracking-[0.14em] sm:tracking-[0.16em] uppercase whitespace-nowrap transition-all duration-500 ${
                           isActive
                             ? `${textColor} opacity-100 font-medium scale-100`
                             : `${mutedColor} opacity-40 hover:opacity-80 scale-95`
@@ -142,7 +142,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             {/* Right Arrow Button */}
             <button
               onClick={() => onCycleMaterial?.(1)}
-              className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+              className={`p-1 sm:p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
                 isLight
                   ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
                   : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
@@ -168,15 +168,15 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
           {/* Mobile mini play toggle */}
           <button
             onClick={onTogglePlay}
-            className="md:hidden flex items-center gap-2 text-xs tracking-widest uppercase ml-auto"
+            className="md:hidden flex items-center gap-1.5 text-xs tracking-wider uppercase ml-auto min-w-0"
           >
-            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span className="truncate max-w-[120px]">{currentTrack.title}</span>
+            {isPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Play className="w-3.5 h-3.5 shrink-0" />}
+            <span className="truncate max-w-[96px] sm:max-w-[140px]">{currentTrack.title}</span>
           </button>
         </div>
 
         {/* Bottom-Center: Minimalist Frameless Editorial Audio Deck */}
-        <div className="w-full md:max-w-xl flex items-center gap-5">
+        <div className="w-full md:flex-1 md:min-w-0 md:max-w-xl flex items-center gap-4 lg:gap-5">
           {/* Prev / Play / Next */}
           <div className="flex items-center gap-3.5 shrink-0">
             <button
@@ -234,7 +234,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
         </div>
 
         {/* Bottom-Right: Minimalist Volume & Signature Dot Indicator */}
-        <div className="hidden md:flex items-center gap-5">
+        <div className="hidden md:flex items-center gap-4 lg:gap-5 shrink-0">
           <div className="flex items-center gap-2.5">
             <button
               onClick={onToggleMute}

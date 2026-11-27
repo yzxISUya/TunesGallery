@@ -12,10 +12,12 @@ interface NavbarProps {
   isPlaying: boolean;
   themeMode: ThemeMode;
   ambientPulseEnabled: boolean;
+  shaders: ShaderPreset[];
   activeShader: ShaderPreset;
   isMenuOpen: boolean;
   onSelectArtist: (artistId: string) => void;
   onCycleArtist: (direction: -1 | 1) => void;
+  onSelectShader: (shaderId: string) => void;
   onCycleShader: (direction: -1 | 1) => void;
   onToggleAmbientPulse: () => void;
   onToggleMenu: () => void;
@@ -48,10 +50,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   isPlaying,
   themeMode,
   ambientPulseEnabled,
+  shaders,
   activeShader,
   isMenuOpen,
   onSelectArtist,
   onCycleArtist,
+  onSelectShader,
   onCycleShader,
   onToggleAmbientPulse,
   onToggleMenu,
@@ -62,19 +66,20 @@ export const Navbar: React.FC<NavbarProps> = ({
   const mutedColor = isLight ? 'text-[#161616]/45' : 'text-[#eae6df]/42';
 
   const activeIdx = artists.findIndex((a) => a.id === activeArtist.id);
+  const activeShaderIdx = Math.max(0, shaders.findIndex((s) => s.id === activeShader.id));
 
   return (
     <>
-      {/* Top Bar: Left Minimalist Pure-Text Sliding Window + Right Minimalist Studio Controls */}
+      {/* Top Bar: Responsive 2-row grid on mobile (<768px), single-row studio bar on tablet/desktop (>=768px) */}
       <header
-        className={`fixed top-0 inset-x-0 z-50 px-5 sm:px-6 md:px-12 py-4 md:py-6 flex items-center justify-between pointer-events-none transition-colors duration-500 ${textColor}`}
+        className={`fixed top-0 inset-x-0 z-50 px-4 sm:px-6 md:px-8 lg:px-12 py-3.5 sm:py-4 md:py-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 md:flex md:items-center md:justify-between pointer-events-none transition-colors duration-500 ${textColor}`}
       >
-        {/* Minimalist Pure-Text Artist Sliding Window (全局无框纯文字滑动窗口) */}
-        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2">
+        {/* Block 1: Minimalist Pure-Text Artist Sliding Window (Top-Left) */}
+        <div className="order-1 justify-self-start pointer-events-auto flex items-center gap-0.5 sm:gap-1.5 min-w-0">
           {/* Left Arrow Button (极简纯净无框微箭头) */}
           <button
             onClick={() => onCycleArtist(-1)}
-            className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+            className={`p-1 sm:p-1.5 rounded-full transition-all duration-300 cursor-pointer shrink-0 ${
               isLight
                 ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
                 : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
@@ -98,7 +103,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Fixed-Width Sliding Viewport with bilateral gradient fade masks */}
           <div
-            className="relative overflow-hidden w-44 sm:w-52 md:w-60 h-7 flex items-center select-none"
+            className="relative overflow-hidden w-36 sm:w-48 md:w-48 lg:w-60 h-6 sm:h-7 flex items-center select-none"
             style={{
               maskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
               WebkitMaskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
@@ -126,7 +131,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     }}
                   >
                     <span
-                      className={`font-serif-display text-[13px] sm:text-sm md:text-[15px] tracking-[0.24em] uppercase font-light whitespace-nowrap transition-all duration-500 ${
+                      className={`font-serif-display text-[11px] sm:text-sm lg:text-[15px] tracking-[0.18em] sm:tracking-[0.24em] uppercase font-light whitespace-nowrap transition-all duration-500 ${
                         isSelected
                           ? isLight
                             ? `text-[#161616] ${isTransitioning ? 'opacity-70 scale-95' : 'opacity-100 scale-100'} font-normal`
@@ -145,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Right Arrow Button (极简纯净无框微箭头) */}
           <button
             onClick={() => onCycleArtist(1)}
-            className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+            className={`p-1 sm:p-1.5 rounded-full transition-all duration-300 cursor-pointer shrink-0 ${
               isLight
                 ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
                 : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
@@ -168,24 +173,114 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </div>
 
-        {/* Top Right Minimalist Controls */}
-        <div className="pointer-events-auto flex items-center gap-5 md:gap-7">
-          {/* Minimalist Click-to-Cycle Shader Switcher */}
+        {/* Block 2: Shader Sliding Window (Row 2 aligned left under Artist on mobile; Top-Right inline on >=768px) */}
+        <div className="order-3 col-span-2 justify-self-start md:order-2 md:ml-auto md:mr-4 lg:mr-7 pointer-events-auto flex items-center gap-0.5 sm:gap-1.5 min-w-0">
+          {/* Left Arrow Button */}
           <button
-            onClick={() => onCycleShader(1)}
-            className="flex items-center gap-1.5 text-[12px] tracking-[0.04em] opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
-            aria-label="Switch Shader"
+            onClick={() => onCycleShader(-1)}
+            className={`p-1 sm:p-1.5 rounded-full transition-all duration-300 cursor-pointer shrink-0 ${
+              isLight
+                ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
+                : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
+            }`}
+            aria-label="Previous Shader"
           >
-            <span className="hidden sm:inline opacity-55">Shader ·</span>
-            <span className="whitespace-nowrap">{activeShader.shortLabel}</span>
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              className="w-3.5 h-3.5 transition-transform duration-300 hover:-translate-x-0.5"
+            >
+              <path
+                d="M10 3.5L5.5 8L10 12.5"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
 
+          {/* Fixed-Width Sliding Viewport with bilateral gradient fade masks */}
+          <div
+            className="relative overflow-hidden w-36 sm:w-44 md:w-44 lg:w-52 h-6 sm:h-7 flex items-center select-none"
+            style={{
+              maskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
+              WebkitMaskImage: 'linear-gradient(to right, transparent, black 16%, black 84%, transparent)',
+            }}
+          >
+            {/* GPU-Accelerated Horizontal Track */}
+            <div
+              className="flex items-center w-full h-full transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
+              style={{
+                transform: `translate3d(-${activeShaderIdx * 100}%, 0, 0)`,
+              }}
+            >
+              {shaders.map((shader, idx) => {
+                const isSelected = idx === activeShaderIdx;
+                return (
+                  <div
+                    key={shader.id}
+                    onClick={() => {
+                      if (!isSelected) {
+                        onSelectShader(shader.id);
+                      } else {
+                        onCycleShader(1);
+                      }
+                    }}
+                    className="w-full shrink-0 flex items-center justify-center text-center cursor-pointer px-1"
+                  >
+                    <span
+                      className={`font-serif-display text-[11px] sm:text-[13px] tracking-[0.14em] sm:tracking-[0.16em] uppercase whitespace-nowrap transition-all duration-500 ${
+                        isSelected
+                          ? isLight
+                            ? 'text-[#161616] opacity-100 font-normal scale-100'
+                            : 'text-[#f5efe6] opacity-100 font-normal scale-100'
+                          : `${mutedColor} opacity-40 hover:opacity-80 scale-95`
+                      }`}
+                    >
+                      {shader.englishName}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right Arrow Button */}
+          <button
+            onClick={() => onCycleShader(1)}
+            className={`p-1 sm:p-1.5 rounded-full transition-all duration-300 cursor-pointer shrink-0 ${
+              isLight
+                ? 'hover:bg-[#161616]/5 text-[#161616]/50 hover:text-[#161616]'
+                : 'hover:bg-[#eae6df]/10 text-[#eae6df]/50 hover:text-[#eae6df]'
+            }`}
+            aria-label="Next Shader"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              className="w-3.5 h-3.5 transition-transform duration-300 hover:translate-x-0.5"
+            >
+              <path
+                d="M6 3.5L10.5 8L6 12.5"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+
+        {/* Block 3: Studio Pulse & Index Controls (Top-Right) */}
+        <div className="order-2 justify-self-end md:order-3 pointer-events-auto flex items-center gap-3.5 sm:gap-5 lg:gap-7 shrink-0">
           {/* Optional Toggle: Low-frequency autonomous random relief pulse */}
           <button
             onClick={onToggleAmbientPulse}
             className={`flex items-center gap-2 text-[12px] tracking-[0.04em] hover:opacity-100 transition-opacity cursor-pointer ${
               ambientPulseEnabled ? 'opacity-90' : mutedColor
             }`}
+            aria-label="Toggle Ambient Pulse"
           >
             <span
               className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${
@@ -196,18 +291,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'bg-current opacity-30'
               }`}
             />
-            <span className="hidden sm:inline">Pulse {ambientPulseEnabled ? 'On' : 'Off'}</span>
+            <span className="hidden lg:inline">Pulse {ambientPulseEnabled ? 'On' : 'Off'}</span>
           </button>
 
           {/* Studio Index Trigger */}
           <button
             onClick={onToggleMenu}
-            className="flex items-center gap-3 text-[13px] tracking-[0.02em] cursor-pointer group"
+            className="flex items-center gap-2 sm:gap-3 text-[12px] sm:text-[13px] tracking-[0.02em] cursor-pointer group"
           >
             <span className="group-hover:opacity-70 transition-opacity">
               {isMenuOpen ? 'Close' : 'Index'}
             </span>
-            <CrestIcon className="h-6 w-auto transition-transform duration-500 group-hover:scale-105" />
+            <CrestIcon className="h-5 sm:h-6 w-auto transition-transform duration-500 group-hover:scale-105" />
           </button>
         </div>
       </header>

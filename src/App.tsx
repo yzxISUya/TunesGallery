@@ -258,6 +258,13 @@ export function App() {
     [activeMaterial.id]
   );
 
+  const handleSelectShader = useCallback((shaderId: string) => {
+    const target = shaderPresets.find((s) => s.id === shaderId);
+    if (target) {
+      setActiveShader(target);
+    }
+  }, []);
+
   const handleCycleShader = useCallback(
     (direction: -1 | 1) => {
       const currentIdx = shaderPresets.findIndex((s) => s.id === activeShader.id);
@@ -465,10 +472,12 @@ export function App() {
         isPlaying={isPlaying}
         themeMode={themeMode}
         ambientPulseEnabled={ambientPulseEnabled}
+        shaders={shaderPresets}
         activeShader={activeShader}
         isMenuOpen={isMenuOpen}
         onSelectArtist={handleSelectArtist}
         onCycleArtist={handleCycleArtist}
+        onSelectShader={handleSelectShader}
         onCycleShader={handleCycleShader}
         onToggleAmbientPulse={() => setAmbientPulseEnabled((prev) => !prev)}
         onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
