@@ -220,7 +220,8 @@ export const SONIC_CONTOURS_FRAGMENT_SHADER = /* glsl */ `
 
         float shadowFade = smoothstep(0.008, 0.12, directTorch);
         float shapedOcc = occ * occ * (3.0 - 2.0 * occ);
-        selfShadow = mix(1.0, 0.36, shapedOcc * reveal * shadowFade);
+        float shadowFloor = mix(0.08, 0.36, uTheme);
+        selfShadow = mix(1.0, shadowFloor, shapedOcc * reveal * shadowFade);
       }
     }
 
@@ -264,21 +265,26 @@ export const SONIC_CONTOURS_FRAGMENT_SHADER = /* glsl */ `
     // MODE A: NOCTURNAL VINYL & GILDED SONIC CONTOURS (Obsidian Dark Theme)
     // =========================================================================
     vec3 darkStoneAlbedo = blendedBaseColor * clamp(1.0 + (microGrain - 0.5) * microAlbedoStr * 1.45, 0.45, 1.75);
-    vec3 sculptedDark = mix(darkStoneAlbedo, darkStoneAlbedo * 2.2 + vec3(0.085, 0.080, 0.074), height * 0.65);
+    float sculptLift = clamp(portraitSilhouette * 0.46 + height * 0.54, 0.0, 1.0);
+    vec3 sculptedDark = mix(darkStoneAlbedo, darkStoneAlbedo * 2.6 + vec3(0.14, 0.13, 0.12), sculptLift);
 
-    vec3 darkLit = darkStoneAlbedo * 0.75 + max(dot(normal, lightDir), 0.0) * directTorch * 0.04;
-    // Subdued sculptural volume underneath so luminous sonic grooves take center stage
-    darkLit += sculptedDark * (keyDiff * 0.36 + (diff * torchStr + pulseDiff * 0.65) * 0.52) * reveal * (0.38 + 0.62 * torchFalloff);
+    vec3 darkLit = darkStoneAlbedo * 0.75 + max(dot(normal, lightDir), 0.0) * directTorch * 0.025;
+    float darkShadowedKey = keyDiff * mix(1.0, selfShadow, clamp(directTorch * 1.5, 0.0, 0.94));
+    // Sculptural volume with deep cast shadows underneath luminous sonic grooves
+    darkLit += sculptedDark * (darkShadowedKey * 0.18 + (diff * torchStr * 0.82 + pulseDiff * 0.65)) * reveal * (0.35 + 0.65 * torchFalloff);
 
-    // Platinum-ivory minor grooves transitioning into warm antique gold on major contours & anisotropic glints
+    // Platinum-ivory minor grooves transitioning into warm antique gold on sunlit major contours;
+    // Grooves inside cast selfShadow dim sharply so the 3D shadow silhouette cuts cleanly across contours!
     vec3 ivoryGroove = vec3(0.68, 0.64, 0.58);
     vec3 goldGroove = vec3(0.98, 0.82, 0.52);
-    float goldMix = clamp(majorLine * 0.65 + grooveAniso * directTorch * 0.85 + uIsPlaying * sonicWave * 0.25, 0.0, 1.0);
+    float litAniso = grooveAniso * directTorch * selfShadow;
+    float goldMix = clamp(majorLine * 0.65 + litAniso * 0.88 + uIsPlaying * sonicWave * 0.25, 0.0, 1.0);
     vec3 grooveLumColor = mix(ivoryGroove, goldGroove, goldMix);
 
-    float darkGrooveBoost = (0.32 + 0.68 * torchFalloff) * (0.55 + 0.45 * selfShadow + grooveAniso * directTorch * 0.55);
-    darkLit += grooveLumColor * contourStrength * darkGrooveBoost * 0.72;
-    darkLit += vec3(0.55, 0.46, 0.34) * spec * reveal * torchFalloff * (0.45 + 0.55 * matGlint) * 0.65;
+    float shadowGrooveMask = mix(0.12, 1.0, selfShadow);
+    float darkGrooveBoost = (0.30 + 0.70 * torchFalloff) * (shadowGrooveMask + litAniso * 0.65);
+    darkLit += grooveLumColor * contourStrength * darkGrooveBoost * 0.78;
+    darkLit += vec3(0.55, 0.46, 0.34) * spec * portraitSilhouette * torchFalloff * (0.45 + 0.55 * matGlint) * 0.65;
 
     // Subtle kintsugi vein resonance
     float crackMask = pow(vein, 3.0) * max(smoothstep(1.25, 0.08, dist), pulseFalloff * 0.6) * reveal;

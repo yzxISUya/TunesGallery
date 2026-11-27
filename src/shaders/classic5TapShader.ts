@@ -167,7 +167,8 @@ export const CLASSIC_5TAP_FRAGMENT_SHADER = /* glsl */ `
         shadow += heightDiff * (1.1 / fi);
       }
     }
-    float selfShadow = clamp(1.0 - shadow * 3.2, 0.32, 1.0);
+    float shadowFloor = mix(0.08, 0.32, uTheme);
+    float selfShadow = clamp(1.0 - shadow * 3.8, shadowFloor, 1.0);
 
     // Micro-occlusion from cavity map inside revealed sculpt (darkens pupils, folds, nostrils)
     float microAo = mix(1.0, 0.72 + 0.28 * cavity, reveal);
@@ -191,18 +192,21 @@ export const CLASSIC_5TAP_FRAGMENT_SHADER = /* glsl */ `
     // =========================================================================
     vec3 darkStoneAlbedo = blendedBaseColor * clamp(1.0 + (microGrain - 0.5) * microAlbedoStr * 1.45, 0.45, 1.75);
     vec3 darkWall = darkStoneAlbedo;
-    vec3 sculptedStone = mix(darkWall, darkWall * 2.8 + vec3(0.16, 0.15, 0.14), height * 0.85 + vein * 0.18 * reveal);
+    float portraitPresence = smoothstep(0.008, 0.048, rawHeight) * reveal;
+    float sculptLift = clamp(portraitPresence * 0.50 + height * 0.56 + vein * 0.16 * reveal, 0.0, 1.0);
+    vec3 sculptedStone = mix(darkWall, darkWall * 3.2 + vec3(0.22, 0.208, 0.194), sculptLift);
 
     // Mineral crystalline glint under specular highlight
     float mineralGlint = 0.65 + matGlint * pow(microGrain, 2.2);
 
     vec3 darkLit = darkWall * 0.75;
     // Torch illuminates dark stone wall even before full relief displacement
-    float wallDarkTorch = max(dot(normal, lightDir), 0.0) * directTorch * 0.045;
+    float wallDarkTorch = max(dot(normal, lightDir), 0.0) * directTorch * 0.025;
     darkLit += wallDarkTorch;
 
-    darkLit += sculptedStone * (keyDiff * 0.58 + (diff * torchStr + pulseDiff * 0.7) * 0.82) * reveal * (0.42 + 0.58 * torchFalloff);
-    darkLit += vec3(0.48, 0.42, 0.36) * spec * (0.35 + 0.65 * reveal) * torchFalloff * (0.35 + edgeSlope * 0.65) * (mineralGlint * torchStr);
+    float darkShadowedKey = keyDiff * mix(1.0, selfShadow, clamp(directTorch * 1.5, 0.0, 0.94));
+    darkLit += sculptedStone * (darkShadowedKey * 0.24 + (diff * torchStr * 1.18 + pulseDiff * 0.72)) * reveal * (0.35 + 0.65 * torchFalloff);
+    darkLit += vec3(0.50, 0.43, 0.36) * spec * (0.15 + 0.85 * portraitPresence) * torchFalloff * (0.35 + edgeSlope * 0.65) * (mineralGlint * torchStr);
 
     // Subtle golden kintsugi crack glow under cursor, active random swell, or horizontal transition wave
     float crackMask = pow(vein, 2.8) * max(max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7), max(vWaveSweep * 0.9, matWaveBand * 0.95)) * reveal;

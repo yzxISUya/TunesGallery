@@ -202,9 +202,11 @@ export const SOFT_CONE_FAST_FRAGMENT_SHADER = /* glsl */ `
         }
 
         // Seamless C1 fade to 1.0 at the directTorch=0.008 early-out boundary
+        // Theme-adaptive shadow floor: 0.34 airy museum bounce in Alabaster vs 0.07 deep Chiaroscuro in Obsidian!
         float shadowFade = smoothstep(0.008, 0.12, directTorch);
         float shapedOcc = occ * occ * (3.0 - 2.0 * occ);
-        selfShadow = mix(1.0, 0.34, shapedOcc * reveal * shadowFade);
+        float shadowFloor = mix(0.07, 0.34, uTheme);
+        selfShadow = mix(1.0, shadowFloor, shapedOcc * reveal * shadowFade);
       }
     }
 
@@ -225,20 +227,26 @@ export const SOFT_CONE_FAST_FRAGMENT_SHADER = /* glsl */ `
     float edgeSlope = clamp(length(normal.xy), 0.0, 1.0);
 
     // =========================================================================
-    // MODE A: OBSIDIAN DARK MARBLE & RAW SANDSTONE
+    // MODE A: OBSIDIAN DARK MARBLE & VOLCANIC BASALT (Dramatic Chiaroscuro)
     // =========================================================================
     vec3 darkStoneAlbedo = blendedBaseColor * clamp(1.0 + (microGrain - 0.5) * microAlbedoStr * 1.5, 0.45, 1.75);
     vec3 darkWall = darkStoneAlbedo;
-    vec3 sculptedStone = mix(darkWall, darkWall * 2.8 + vec3(0.16, 0.15, 0.14), height * 0.85 + vein * 0.18 * reveal);
+    // Lift all carved portrait planes (including lower cheeks/philtrum receiving cast shadows) while keeping flat wall dark!
+    float portraitPresence = smoothstep(0.008, 0.048, rawHeight) * reveal;
+    float sculptLift = clamp(portraitPresence * 0.50 + height * 0.56 + vein * 0.16 * reveal, 0.0, 1.0);
+    vec3 sculptedStone = mix(darkWall, darkWall * 3.2 + vec3(0.22, 0.208, 0.194), sculptLift);
 
     float mineralGlint = 0.65 + matGlint * pow(microGrain, 2.2);
 
     vec3 darkLit = darkWall * 0.75;
-    float wallDarkTorch = max(dot(normal, lightDir), 0.0) * directTorch * 0.045;
+    float wallDarkTorch = max(dot(normal, lightDir), 0.0) * directTorch * 0.025;
     darkLit += wallDarkTorch;
 
-    darkLit += sculptedStone * (keyDiff * 0.58 + (diff * torchStr + pulseDiff * 0.7) * 0.82) * reveal * (0.42 + 0.58 * torchFalloff);
-    darkLit += vec3(0.48, 0.42, 0.36) * spec * (0.35 + 0.65 * reveal) * torchFalloff * (0.35 + edgeSlope * 0.65) * (mineralGlint * torchStr);
+    // Occlude studio fill light by selfShadow inside torch zone so cast shadows stay deep Caravaggio black!
+    float darkShadowedKey = keyDiff * mix(1.0, selfShadow, clamp(directTorch * 1.5, 0.0, 0.94));
+    float darkDirectTerm = (darkShadowedKey * 0.24 + (diff * torchStr * 1.18 + pulseDiff * 0.72)) * reveal * (0.35 + 0.65 * torchFalloff);
+    darkLit += sculptedStone * darkDirectTerm;
+    darkLit += vec3(0.50, 0.43, 0.36) * spec * (0.15 + 0.85 * portraitPresence) * torchFalloff * (0.35 + edgeSlope * 0.65) * (mineralGlint * torchStr);
 
     float crackMask = pow(vein, 2.8) * max(max(smoothstep(1.35, 0.08, dist), pulseFalloff * 0.7), max(vWaveSweep * 0.9, matWaveBand * 0.95)) * reveal;
     vec3 crackGlow = vec3(1.0, 0.82, 0.52) * crackMask * (0.65 + uIsPlaying * 0.35);

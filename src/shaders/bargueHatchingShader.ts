@@ -388,7 +388,8 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
 
         float shadowFade = smoothstep(0.008, 0.12, directTorch);
         float shapedOcc = occ * occ * (3.0 - 2.0 * occ);
-        selfShadow = mix(1.0, 0.34, shapedOcc * reveal * shadowFade);
+        float shadowFloor = mix(0.06, 0.34, uTheme);
+        selfShadow = mix(1.0, shadowFloor, shapedOcc * reveal * shadowFade);
       }
     }
 
@@ -428,14 +429,16 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     );
 
     // Form-turning & anatomical contour signal for Nocturnal Silverpoint / Gilded Chalk (MODE A):
+    // - Sharp "solar eclipse" selfShadow cutoff (shadowEclipse -> 0.02) carves dramatic negative-space cast shadows!
     float effDarkTorch = clamp(mix(0.92, torchStr, 0.30), 0.78, 1.08);
-    float formTurn = smoothstep(0.08, 0.58, edgeSlope) * 0.62
-                   + smoothstep(0.03, 0.26, abs(cavity - 0.5)) * 0.72;
-    float rakingLit = clamp(cleanDiff * effDarkTorch * 1.05 + cleanPulseDiff * 0.75 + cleanKeyDiff * 0.32, 0.0, 1.15);
-    float shadowKeep = mix(0.30, 1.0, selfShadow);
+    float formTurn = 0.14 + smoothstep(0.06, 0.54, edgeSlope) * 0.58
+                   + smoothstep(0.025, 0.25, abs(cavity - 0.5)) * 0.68;
+    float darkShadowedKey = cleanKeyDiff * mix(1.0, selfShadow, clamp(rawTorchProx * 1.5, 0.0, 0.95));
+    float rakingLit = clamp(cleanDiff * effDarkTorch * 1.15 + cleanPulseDiff * 0.75 + darkShadowedKey * 0.22, 0.0, 1.20);
+    float shadowEclipse = mix(0.02, 1.0, selfShadow * selfShadow);
     float pupilMask = smoothstep(0.12, 0.36, cavity);
     float darkHighlightSignal = clamp(
-      formTurn * (0.28 + 0.82 * rakingLit) * shadowKeep * pupilMask * (0.35 + 0.65 * normFalloff),
+      formTurn * (0.18 + 0.90 * rakingLit) * shadowEclipse * pupilMask * (0.32 + 0.68 * normFalloff),
       0.0,
       1.0
     );
@@ -485,29 +488,32 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     // MODE A: PURE LINEWORK ON NOCTURNAL STONE (uTheme = 0.0)
     // =========================================================================
     vec3 darkStoneAlbedo = blendedBaseColor * clamp(1.0 + (microGrain - 0.5) * microAlbedoStr * 1.5, 0.45, 1.75);
-    vec3 sculptedDark = mix(darkStoneAlbedo, darkStoneAlbedo * 2.4 + vec3(0.095, 0.088, 0.080), height * 0.72);
+    float sculptLift = clamp(portraitMask * 0.48 + height * 0.54, 0.0, 1.0);
+    vec3 sculptedDark = mix(darkStoneAlbedo, darkStoneAlbedo * 3.0 + vec3(0.18, 0.17, 0.158), sculptLift);
 
     vec3 darkLit = darkStoneAlbedo * 0.75 + max(dot(wallN, lightDir), 0.0) * directTorch * 0.012;
     if (SHADE_FILL_STRENGTH > 0.001) {
-      float bodyShade = (keyDiff * 0.36 + (diff * effDarkTorch + pulseDiff * 0.60) * 0.52) * reveal * (0.35 + 0.65 * normFalloff);
+      float shadowedKeyBody = keyDiff * mix(1.0, selfShadow, clamp(rawTorchProx * 1.5, 0.0, 0.94));
+      float bodyShade = (shadowedKeyBody * 0.22 + (diff * effDarkTorch * 1.10 + pulseDiff * 0.65)) * reveal * (0.35 + 0.65 * normFalloff);
       darkLit += sculptedDark * bodyShade * SHADE_FILL_STRENGTH;
-      float darkCreviceOcclusion = clamp(trueConcavity * 0.75 + (1.0 - selfShadow) * 0.42, 0.0, 0.86) * portraitMask;
-      darkLit *= (1.0 - darkCreviceOcclusion * 0.72 * SHADE_FILL_STRENGTH);
+      float darkCreviceOcclusion = clamp(trueConcavity * 0.75 + (1.0 - selfShadow) * 0.55, 0.0, 0.90) * portraitMask;
+      darkLit *= (1.0 - darkCreviceOcclusion * 0.78 * SHADE_FILL_STRENGTH);
     }
 
-    float combinedDarkSketch = (sketchPrimary * 0.88 + sketchCross * 0.96 - sketchPrimary * sketchCross * 0.58) * portraitMask;
+    float combinedDarkSketch = (sketchPrimary * 0.88 + sketchCross * 0.96 - sketchPrimary * sketchCross * 0.58) * portraitMask * mix(0.04, 1.0, selfShadow);
 
     vec3 warmIvoryChalk = vec3(0.78, 0.74, 0.68);
     vec3 antiqueGoldChalk = vec3(0.98, 0.83, 0.54);
+    float litSketchAniso = sketchAniso * rawTorchProx * selfShadow;
     float goldMix = clamp(
-      sketchCross * 0.68 + sketchAniso * rawTorchProx * 0.52 + matGlint * 0.38 * smoothstep(0.45, 0.90, darkHighlightSignal),
+      sketchCross * 0.68 + litSketchAniso * 0.56 + matGlint * 0.38 * smoothstep(0.45, 0.90, darkHighlightSignal),
       0.0,
       1.0
     );
     vec3 darkStrokeCol = mix(warmIvoryChalk, antiqueGoldChalk, goldMix);
 
-    float darkGlow = (0.42 + 0.58 * normFalloff) * (1.0 + 0.38 * sketchAniso * rawTorchProx);
-    darkLit += darkStrokeCol * combinedDarkSketch * darkGlow * 0.88;
+    float darkGlow = (0.42 + 0.58 * normFalloff) * (1.0 + 0.40 * litSketchAniso);
+    darkLit += darkStrokeCol * combinedDarkSketch * darkGlow * 0.90;
 
     if (SHADE_FILL_STRENGTH > 0.001) {
       float mineralSparkle = 0.55 + matGlint * pow(microGrain, 2.2) * 1.35;
