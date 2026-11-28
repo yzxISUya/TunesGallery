@@ -56,8 +56,10 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
   const float BASE_STROKE_DENSITY = 198.0;
   // 手腕单笔纵向分段频率：越小单根笔触越修长舒展，越大笔触越短促松动（推荐：10.0 ~ 18.0）
   const float STROKE_SEG_FREQ = 13.2;
-  // 钢笔笔尖基准粗细倍率：主排线扎实清晰，副排线自动降权变细以凸显主方向（推荐：0.75 ~ 1.30）
-  const float STROKE_THICKNESS = 0.90;
+  // 钢笔笔尖基准粗细倍率（对应亮部第 1 档细针管笔基准线宽，推荐：0.75 ~ 1.30）
+  const float STROKE_THICKNESS = 0.94;
+  // 明暗区域三档粗细最大倍率：亮部细档 1.0x -> 中灰中档自动取中值(1.4x) -> 暗部粗档 1.8x（1.0=全局等粗，推荐：1.50 ~ 2.10）
+  const float STROKE_TIER_MAX_MULT = 2.00;
   // 副排线（交叉菱形网眼）出现比例总控：越小画面越以单向主排线为主导，越大交叉暗部越重（推荐：0.40 ~ 1.00）
   const float CROSS_HATCH_AMOUNT = 0.78;
   // 五官与外轮廓勾边物理粗细：0.0=关闭勾边；只改变描边像素粗细（0.35=极细游丝，0.75=标准细钢笔，1.00=重压粗勾线），墨色恒定实黑不发灰！
@@ -200,17 +202,14 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
         // Tier 1 (3.0x wide spacing): dominates bright & mid halftones [0.008 .. 0.48]
         tierBase = 0.008;
         tierSpan = 0.16;
-        trackLightTouch = 0.84;
       } else if (relSlot == 2 && hMac3.x < 0.77) {
         // Tier 2 (1.7x medium spacing): models mid-to-shadow planes [0.48 .. 0.78]
         tierBase = 0.48;
         tierSpan = 0.18;
-        trackLightTouch = 0.96;
       } else {
         // Tier 3 (1.0x dense spacing): reserved strictly for the deepest shadow core [0.78 .. 0.96]
         tierBase = 0.78;
         tierSpan = 0.17;
-        trackLightTouch = 1.04;
       }
     } else if (tierMode == 2) {
       float macro2 = floor(strokeId * 0.5);
@@ -222,20 +221,24 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
         // Cross Tier 1 (2.0x open diamond): light subordinate cross-strokes
         tierBase = 0.02;
         tierSpan = 0.28;
-        trackLightTouch = 0.90;
       } else {
         // Cross Tier 2 (1.0x tight diamond): only in the darkest core crevices
         tierBase = 0.58;
         tierSpan = 0.28;
-        trackLightTouch = 1.00;
       }
     }
 
-    // Slender fine-nib duty cycle: airy 0.044 hairlines in 3.0x sparse zones -> controlled 0.142 in deepest shadows
-    float pressureCurve = smoothstep(0.02, 0.95, layerTone);
-    float baseHalfDuty = mix(0.044, 0.142, pressureCurve * (0.42 + 0.58 * pressureCurve))
-                       * STROKE_THICKNESS * weightMult * trackLightTouch;
-    float toothScrape = 1.0 - paperValley * mix(0.45, 0.14, pressureCurve) * DRY_SCRAPE_ROUGHNESS;
+    // 3-Tier Quantized Micron Pen Gauge (Bright Fine 1.0x -> Mid-Gray Medium 1.4x -> Shadow Bold 1.8x):
+    // Three distinct flat plateaus aligned with the 3 tonal zones, joined by short smooth steps so lines never kink!
+    float halfStep = (max(STROKE_TIER_MAX_MULT, 1.0) - 1.0) * 0.5;
+    float tierStepMid  = smoothstep(0.36, 0.48, layerTone);
+    float tierStepBold = smoothstep(0.72, 0.84, layerTone);
+    float micronTierMult = 1.0 + halfStep * (tierStepMid + tierStepBold);
+
+    // Base duty ~0.088 ensures even Tier-1 (1.0x) sits cleanly above sub-pixel clamp (~0.95px crisp solid line),
+    // so 1.4x (~1.35px) and 1.8x (~1.72px) render with true, un-clamped physical width separation!
+    float baseHalfDuty = 0.088 * micronTierMult * STROKE_THICKNESS * weightMult;
+    float toothScrape = 1.0 - paperValley * mix(0.32, 0.12, tierStepMid) * DRY_SCRAPE_ROUGHNESS;
     float creaseLift = 1.0 - grooveCut * 0.55;
 
     // Brisker dry-nib skipping (1.45x) on light sparse strokes; firmer ink contact in deep shadows
@@ -262,19 +265,21 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
         float normS = abs(localS) / max(segHalfLen, 0.14);
 
         if (normS < 1.0) {
-          float wristFlick = (fract(hSeg.x * 4.3 + hSeg.y) - 0.5) * 0.32 * STROKE_IRREGULARITY * localS;
+          float wristFlick = (fract(hSeg.x * 4.3 + hSeg.y) - 0.5) * 0.30 * STROKE_IRREGULARITY * localS;
           float centerPos = 0.5 + ((hTrack.y - 0.5) * 0.22 + (hSeg.x - 0.5) * 0.16) * STROKE_IRREGULARITY + wristFlick;
           float distPx = abs(cellU - centerPos) * invFwU;
 
-          float spindle = 1.0 - normS * normS;
-          float tipTaper = smoothstep(0.0, 0.36, spindle) * (0.32 + 0.68 * spindle);
-          float featherTaper = smoothstep(0.0, 0.11, toneMargin);
-          float pressureVar = mix(1.0, 0.78 + 0.44 * fract(hSeg.x * 3.71 + hSeg.y * 5.13), STROKE_IRREGULARITY);
+          // Clean Micron Technical-Pen Profile: uniform crisp shaft across middle ~82% of stroke,
+          // with short, decisive lift-off tips at the outer 18% ends!
+          float tipTaper = smoothstep(1.0, 0.80, normS);
+          float featherTaper = smoothstep(0.0, 0.06, toneMargin);
+          // Restrained ±5% technical-pen touch keeps the 3 regional Micron gauges clean & readable
+          float micronSteady = mix(1.0, 0.95 + 0.10 * fract(hSeg.x * 3.71 + hSeg.y * 5.13), STROKE_IRREGULARITY);
 
           // Mid-stroke probabilistic dry-nib skip over rough paper valleys
           float dryNibPinch = 1.0;
           float skipDotInk = 0.0;
-          if (DRY_SKIP_PROBABILITY > 0.001 && spindle > 0.20) {
+          if (DRY_SKIP_PROBABILITY > 0.001 && normS < 0.82) {
             float skipFreq = 64.0;
             float skipCoord = sRaw * skipFreq + hTrack.y * 23.1 + fr * 7.7;
             float skipCell = floor(skipCoord);
@@ -292,19 +297,19 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
               // Optional upgrade hook: micro ink bead deposited inside the dry-nib skip gap
               if (DRY_SKIP_DOT_STRENGTH > 0.001 && fract(hSkip.y * 9.31) < DRY_SKIP_DOT_STRENGTH) {
                 float alongSkipPx = gapDist / max(fwS * skipFreq, 1e-4);
-                float dotRadPx = clamp(baseHalfDuty * invFwU * 0.82, 0.60, 1.55);
+                float dotRadPx = clamp(baseHalfDuty * invFwU * 0.80, 0.58, 1.50);
                 skipDotInk = 1.0 - smoothstep(dotRadPx - 0.48, dotRadPx + 0.48, length(vec2(distPx, alongSkipPx)));
               }
             }
           }
 
-          float effHalfDuty = baseHalfDuty * pressureVar * tipTaper * featherTaper
+          float effHalfDuty = baseHalfDuty * micronSteady * tipTaper * featherTaper
                             * dryNibPinch * creaseLift * toothScrape * musicRipple;
           float halfWidthPx = effHalfDuty * invFwU;
 
           float strokeInk = 0.0;
-          if (halfWidthPx > 0.09) {
-            float aaCenter = max(halfWidthPx, 0.35);
+          if (halfWidthPx > 0.10) {
+            float aaCenter = max(halfWidthPx, 0.34);
             float subPxGain = clamp(halfWidthPx / 0.34, 0.0, 1.0);
             strokeInk = (1.0 - smoothstep(aaCenter - 0.48, aaCenter + 0.48, distPx)) * subPxGain;
           }
@@ -623,33 +628,34 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
       // B. Clear Primary-Dominant Hatching Hierarchy (Hero Layer 1 + Restrained Cross Accents)
       // -----------------------------------------------------------------------
       if (activeDrive > 0.006) {
-        // Layer 1 (HERO PRIMARY +38 deg, weight 1.05x): carries ~75% of tonal modeling via 3.0x -> 1.7x -> 1.0x spacing!
+        // Layer 1 (HERO PRIMARY +38 deg, full 1.00x..1.80x 3-tier Micron gauge):
+        // Carries ~75% of tonal modeling via 3.0x(fine) -> 1.7x(mid) -> 1.0x(bold)!
         float tone1 = smoothstep(0.0, 0.94, activeDrive);
         strokeLayer1 = evalPenHatchLayer(
           isoUv, Jx, Jy, gradSmoothH, smoothH, macroN, activeGrooveCut,
           tone1, paperValley, wristWaveBase, musicRipple,
-          0.6632, 1.00, 1.05, 1.00, 13.7, 3
+          0.6632, 1.00, 1.00, 1.00, 13.7, 3
         );
 
-        // Layer 2 (SUBORDINATE +13 deg, thinner 0.76x weight, looser 0.84x density):
-        // Enters ONLY inside true shadows (> 0.56), mostly keeping open 2.0x diamond spacing!
+        // Layer 2 (SUBORDINATE +13 deg, slimmer 0.66x Micron gauge, looser 0.84x density):
+        // Enters ONLY inside true shadows (> 0.56), staying clearly finer than bold Primary strokes!
         float tone2 = smoothstep(0.56, 0.98, activeDrive) * CROSS_HATCH_AMOUNT;
         if (tone2 > 0.010) {
           strokeLayer2 = evalPenHatchLayer(
             isoUv, Jx, Jy, gradSmoothH, smoothH, macroN, activeGrooveCut,
             tone2, paperValley, -wristWaveBase, musicRipple,
-            0.2269, 0.84, 0.76, 0.78, 47.3, 2
+            0.2269, 0.84, 0.66, 0.78, 47.3, 2
           );
         }
 
-        // Layer 3 (DEEP OCCLUSION ACCENT -25 deg, delicate 0.72x weight):
+        // Layer 3 (DEEP OCCLUSION ACCENT -25 deg, delicate 0.62x Micron gauge):
         // Strictly confined to the deepest ~12% cast-shadow crevices (> 0.82)!
         float tone3 = smoothstep(0.82, 1.00, activeDrive) * CROSS_HATCH_AMOUNT;
         if (tone3 > 0.010) {
           strokeLayer3 = evalPenHatchLayer(
             isoUv, Jx, Jy, gradSmoothH, smoothH, macroN, activeGrooveCut,
             tone3, paperValley, wristWaveBase * 0.85, musicRipple,
-            -0.4363, 0.78, 0.72, 0.60, 89.1, 1
+            -0.4363, 0.78, 0.62, 0.60, 89.1, 1
           );
         }
       }
