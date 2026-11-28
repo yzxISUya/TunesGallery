@@ -36,7 +36,6 @@ export const SONIC_CONTOURS_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uLightPos;
   uniform vec3 uPulseLightPos;
   uniform float uPulseStrength;
-  uniform vec2 uMouseUv;
   uniform float uTheme; // 0.0 = Obsidian Dark Vinyl/Gold, 1.0 = Alabaster Copperplate Engraving
   uniform float uIsPlaying;
   uniform float uSonicPhase;

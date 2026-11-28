@@ -34,25 +34,31 @@ export const BASE_RELIEF_VERTEX_SHADER = /* glsl */ `
     float slideIn = invMix * invMix;
 
     vec2 currUvShifted = vec2(uv.x + uSlideDir * slideIn * 0.14, uv.y);
-    vec2 prevUvShifted = vec2(uv.x - uSlideDir * slideOut * 0.14, uv.y);
-
     vPortraitUv = clamp(getCoverUv(currUvShifted, uPlaneAspect, uImageAspect), 0.002, 0.998);
-    vPrevPortraitUv = clamp(getCoverUv(prevUvShifted, uPlaneAspect, uPrevImageAspect), 0.002, 0.998);
 
-    // Sample outgoing & incoming portrait heights (16-bit packed RG decoding)
-    float currH = (texture2D(uHeightMap, vPortraitUv).r * 65280.0 + texture2D(uHeightMap, vPortraitUv).g * 255.0) / 65535.0;
-    float prevH = (texture2D(uPrevHeightMap, vPrevPortraitUv).r * 65280.0 + texture2D(uPrevHeightMap, vPrevPortraitUv).g * 255.0) / 65535.0;
+    // Single-tap 16-bit packed RG height decode + static fast-path when not switching artists
+    vec2 currRg = texture2D(uHeightMap, vPortraitUv).rg;
+    float portraitHeight = (currRg.r * 65280.0 + currRg.g * 255.0) / 65535.0;
+    float waveBand = 0.0;
 
-    // Outgoing relief sinks into the wall first; incoming relief rises as horizontal wave sweeps across
-    float prevWeight = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
-    float currWeight = smoothstep(0.18, 1.0, uArtistMix);
-    float portraitHeight = prevH * prevWeight + currH * currWeight;
+    if (uArtistMix < 0.999) {
+      vec2 prevUvShifted = vec2(uv.x - uSlideDir * slideOut * 0.14, uv.y);
+      vPrevPortraitUv = clamp(getCoverUv(prevUvShifted, uPlaneAspect, uPrevImageAspect), 0.002, 0.998);
 
-    // Horizontal sculptural wave crest that sweeps across the screen during artist switch
-    float waveCenter = uSlideDir > 0.0 ? (1.15 - uArtistMix * 1.3) : (-0.15 + uArtistMix * 1.3);
-    float waveDist = abs(uv.x - waveCenter);
-    float waveEnvelope = sin(uArtistMix * 3.14159265);
-    float waveBand = exp(-waveDist * waveDist * 22.0) * waveEnvelope;
+      vec2 prevRg = texture2D(uPrevHeightMap, vPrevPortraitUv).rg;
+      float prevH = (prevRg.r * 65280.0 + prevRg.g * 255.0) / 65535.0;
+
+      float prevWeight = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
+      float currWeight = smoothstep(0.18, 1.0, uArtistMix);
+      portraitHeight = prevH * prevWeight + portraitHeight * currWeight;
+
+      // Horizontal sculptural wave crest that sweeps across the screen during artist switch
+      float waveCenter = uSlideDir > 0.0 ? (1.15 - uArtistMix * 1.3) : (-0.15 + uArtistMix * 1.3);
+      float waveDist = abs(uv.x - waveCenter);
+      waveBand = exp(-waveDist * waveDist * 22.0) * sin(uArtistMix * 3.14159265);
+    } else {
+      vPrevPortraitUv = vPortraitUv;
+    }
     vWaveSweep = waveBand;
 
     // Sample high-precision asymmetric reveal field + horizontal transition wave

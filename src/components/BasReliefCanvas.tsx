@@ -200,7 +200,6 @@ function SculpturalBasRelief({
       uLightPos: { value: new THREE.Vector3(-0.65 * 1.5, 0.0, 1.15) },
       uPulseLightPos: { value: new THREE.Vector3(0, 0, 1.25) },
       uPulseStrength: { value: 0.0 },
-      uMouseUv: { value: new THREE.Vector2(-0.65 * 0.5 + 0.5, 0.5) },
       uTheme: { value: defaultMaterial.themeMode === 'alabaster' ? 1.0 : 0.0 },
       uIsPlaying: { value: 0.0 },
       uSonicPhase: { value: 0.0 },
@@ -513,7 +512,6 @@ function SculpturalBasRelief({
       const worldX = smoothedMouse.current.x * viewport.width * 0.52;
       const worldY = smoothedMouse.current.y * viewport.height * 0.52;
       u.uLightPos.value.set(worldX, worldY, 1.15);
-      u.uMouseUv.value.set(uvX, uvY);
 
       if (dominantPulse) {
         const pWorldX = (dominantPulse.uvX * 2.0 - 1.0) * viewport.width * 0.52;

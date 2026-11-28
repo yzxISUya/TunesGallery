@@ -34,7 +34,6 @@ export const CLASSIC_5TAP_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uLightPos;
   uniform vec3 uPulseLightPos;
   uniform float uPulseStrength;
-  uniform vec2 uMouseUv;
   uniform float uTheme; // 0.0 = Obsidian Dark Marble, 1.0 = Alabaster Plaster
   uniform float uIsPlaying;
   uniform float uArtistMix;
@@ -45,90 +44,102 @@ export const CLASSIC_5TAP_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
   varying float vWaveSweep;
 
+  float decodeHeight16(sampler2D tex, vec2 uv) {
+    vec2 rg = texture2D(tex, uv).rg;
+    return (rg.r * 65280.0 + rg.g * 255.0) / 65535.0;
+  }
+
   void main() {
     // High-precision reveal mask from floating-point field + horizontal transition wave
     float fieldVal = texture2D(uTrailMap, vUv).r;
     float reveal = max(smoothstep(0.02, 0.70, fieldVal), vWaveSweep * 0.82);
 
-    float prevWeight = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
     float currWeight = smoothstep(0.18, 1.0, uArtistMix);
 
-    // Blend outgoing & incoming height and vein maps during horizontal slide (16-bit decoding)
-    float currRawH = (texture2D(uHeightMap, vPortraitUv).r * 65280.0 + texture2D(uHeightMap, vPortraitUv).g * 255.0) / 65535.0;
-    float prevRawH = (texture2D(uPrevHeightMap, vPrevPortraitUv).r * 65280.0 + texture2D(uPrevHeightMap, vPrevPortraitUv).g * 255.0) / 65535.0;
-    float rawHeight = prevRawH * prevWeight + currRawH * currWeight;
+    // Uniform fast-path: skip outgoing artist texture fetches during the 99% static viewing time
+    float rawHeight = decodeHeight16(uHeightMap, vPortraitUv);
+    float cavity = texture2D(uCavityMap, vPortraitUv).r;
+    float vein = texture2D(uVeinMap, vPortraitUv).r;
+    vec3 portraitN = texture2D(uPortraitNormalMap, vPortraitUv).rgb * 2.0 - 1.0;
+
+    if (uArtistMix < 0.999) {
+      float prevWeight = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
+
+      float prevRawH = decodeHeight16(uPrevHeightMap, vPrevPortraitUv);
+      rawHeight = prevRawH * prevWeight + rawHeight * currWeight;
+
+      float prevCavity = texture2D(uPrevCavityMap, vPrevPortraitUv).r;
+      cavity = mix(prevCavity, cavity, currWeight);
+
+      float prevVein = texture2D(uPrevVeinMap, vPrevPortraitUv).r;
+      vein = mix(prevVein, vein, uArtistMix);
+
+      vec3 prevPortraitN = texture2D(uPrevPortraitNormalMap, vPrevPortraitUv).rgb * 2.0 - 1.0;
+      portraitN = normalize(mix(
+        mix(vec3(0.0, 0.0, 1.0), prevPortraitN, prevWeight),
+        portraitN,
+        currWeight
+      ));
+    } else {
+      portraitN = normalize(portraitN);
+    }
+
     float height = rawHeight * reveal;
-
-    float currCavity = texture2D(uCavityMap, vPortraitUv).r;
-    float prevCavity = texture2D(uPrevCavityMap, vPrevPortraitUv).r;
-    float cavity = mix(prevCavity, currCavity, currWeight);
-
-    float currVein = texture2D(uVeinMap, vPortraitUv).r;
-    float prevVein = texture2D(uPrevVeinMap, vPrevPortraitUv).r;
-    float vein = mix(prevVein, currVein, uArtistMix);
-
-    // Blend between flat undisturbed stone wall normal (reveal=0) and sculpted portrait normal (reveal=1)
     vec3 wallN = texture2D(uWallNormalMap, vUv).rgb * 2.0 - 1.0;
-    vec3 currPortraitN = texture2D(uPortraitNormalMap, vPortraitUv).rgb * 2.0 - 1.0;
-    vec3 prevPortraitN = texture2D(uPrevPortraitNormalMap, vPrevPortraitUv).rgb * 2.0 - 1.0;
-    vec3 portraitN = normalize(mix(
-      mix(vec3(0.0, 0.0, 1.0), prevPortraitN, prevWeight),
-      currPortraitN,
-      currWeight
-    ));
-
     vec3 blendedN = mix(wallN, portraitN, reveal);
 
-    // Square isotropic UV coordinates for current and previous materials
+    // Square isotropic UV coordinates for current material
     vec2 currMatUv = vUv * vec2(uPlaneAspect * uCurrScale, uCurrScale);
-    vec2 prevMatUv = vUv * vec2(uPlaneAspect * uPrevScale, uPrevScale);
-
-    // Sample real RGB stone textures
     vec3 currTexRgb = texture2D(uCurrMaterialMap, currMatUv).rgb;
-    vec3 prevTexRgb = texture2D(uPrevMaterialMap, prevMatUv).rgb;
 
     // Contrast-stretched luminance for surface relief slope calculation
     float rawCurr = dot(currTexRgb, vec3(0.299, 0.587, 0.114));
-    float currGrain = clamp((rawCurr - uCurrContrast.x) / max(0.001, uCurrContrast.y - uCurrContrast.x), 0.0, 1.0);
+    float currSpanInv = 1.0 / max(0.001, uCurrContrast.y - uCurrContrast.x);
+    float currGrain = clamp((rawCurr - uCurrContrast.x) * currSpanInv, 0.0, 1.0);
 
     // Finite difference gradient for current material
     float eps = 0.0035;
     float rawCurrR = dot(texture2D(uCurrMaterialMap, currMatUv + vec2(eps, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
     float rawCurrU = dot(texture2D(uCurrMaterialMap, currMatUv + vec2(0.0, eps)).rgb, vec3(0.299, 0.587, 0.114));
-    float currR = clamp((rawCurrR - uCurrContrast.x) / max(0.001, uCurrContrast.y - uCurrContrast.x), 0.0, 1.0);
-    float currU = clamp((rawCurrU - uCurrContrast.x) / max(0.001, uCurrContrast.y - uCurrContrast.x), 0.0, 1.0);
+    float currR = clamp((rawCurrR - uCurrContrast.x) * currSpanInv, 0.0, 1.0);
+    float currU = clamp((rawCurrU - uCurrContrast.x) * currSpanInv, 0.0, 1.0);
     vec2 currGrad = vec2(currGrain - currR, currGrain - currU) * 32.0;
 
-    // Sample and contrast-stretch previous material
-    float rawPrev = dot(prevTexRgb, vec3(0.299, 0.587, 0.114));
-    float prevGrain = clamp((rawPrev - uPrevContrast.x) / max(0.001, uPrevContrast.y - uPrevContrast.x), 0.0, 1.0);
+    float microGrain = currGrain;
+    vec2 microGrad = currGrad;
+    vec3 blendedTexColor = currTexRgb;
+    float matWaveBand = 0.0;
 
-    // Finite difference gradient for previous material
-    float rawPrevR = dot(texture2D(uPrevMaterialMap, prevMatUv + vec2(eps, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
-    float rawPrevU = dot(texture2D(uPrevMaterialMap, prevMatUv + vec2(0.0, eps)).rgb, vec3(0.299, 0.587, 0.114));
-    float prevR = clamp((rawPrevR - uPrevContrast.x) / max(0.001, uPrevContrast.y - uPrevContrast.x), 0.0, 1.0);
-    float prevU = clamp((rawPrevU - uPrevContrast.x) / max(0.001, uPrevContrast.y - uPrevContrast.x), 0.0, 1.0);
-    vec2 prevGrad = vec2(prevGrain - prevR, prevGrain - prevU) * 32.0;
+    if (uMaterialMix < 0.999) {
+      vec2 prevMatUv = vUv * vec2(uPlaneAspect * uPrevScale, uPrevScale);
+      vec3 prevTexRgb = texture2D(uPrevMaterialMap, prevMatUv).rgb;
+      float prevSpanInv = 1.0 / max(0.001, uPrevContrast.y - uPrevContrast.x);
+      float rawPrev = dot(prevTexRgb, vec3(0.299, 0.587, 0.114));
+      float prevGrain = clamp((rawPrev - uPrevContrast.x) * prevSpanInv, 0.0, 1.0);
 
-    // Horizontal material recrystallization wave sweep
-    float matWaveCenter = uMaterialSlideDir > 0.0 ? (1.15 - uMaterialMix * 1.3) : (-0.15 + uMaterialMix * 1.3);
-    float matWaveDist = abs(vUv.x - matWaveCenter);
-    float matWaveEnvelope = sin(uMaterialMix * 3.14159265);
-    float matWaveBand = exp(-matWaveDist * matWaveDist * 24.0) * matWaveEnvelope;
+      float rawPrevR = dot(texture2D(uPrevMaterialMap, prevMatUv + vec2(eps, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+      float rawPrevU = dot(texture2D(uPrevMaterialMap, prevMatUv + vec2(0.0, eps)).rgb, vec3(0.299, 0.587, 0.114));
+      float prevR = clamp((rawPrevR - uPrevContrast.x) * prevSpanInv, 0.0, 1.0);
+      float prevU = clamp((rawPrevU - uPrevContrast.x) * prevSpanInv, 0.0, 1.0);
+      vec2 prevGrad = vec2(prevGrain - prevR, prevGrain - prevU) * 32.0;
 
-    float prevMatWeight = 1.0 - smoothstep(0.0, 0.72, uMaterialMix);
-    float currMatWeight = smoothstep(0.18, 1.0, uMaterialMix);
+      float matWaveCenter = uMaterialSlideDir > 0.0 ? (1.15 - uMaterialMix * 1.3) : (-0.15 + uMaterialMix * 1.3);
+      float matWaveDist = abs(vUv.x - matWaveCenter);
+      matWaveBand = exp(-matWaveDist * matWaveDist * 24.0) * sin(uMaterialMix * 3.14159265);
 
-    float microGrain = prevGrain * prevMatWeight + currGrain * currMatWeight;
-    vec2 microGrad = prevGrad * prevMatWeight + currGrad * currMatWeight;
+      float prevMatWeight = 1.0 - smoothstep(0.0, 0.72, uMaterialMix);
+      float currMatWeight = smoothstep(0.18, 1.0, uMaterialMix);
+
+      microGrain = prevGrain * prevMatWeight + currGrain * currMatWeight;
+      microGrad = prevGrad * prevMatWeight + currGrad * currMatWeight;
+      blendedTexColor = prevTexRgb * prevMatWeight + currTexRgb * currMatWeight;
+    }
+
     float microNormalStr = mix(uPrevNormalStr, uCurrNormalStr, uMaterialMix);
     float microAlbedoStr = mix(uPrevAlbedoStr, uCurrAlbedoStr, uMaterialMix);
     float matGlint = mix(uPrevGlint, uCurrGlint, uMaterialMix);
     float torchStr = mix(uPrevTorchStr, uCurrTorchStr, uMaterialMix);
-
-    // Dynamic stone base color and stone texture detail interpolation
     vec3 blendedBaseColor = mix(uPrevBaseColor, uCurrBaseColor, uMaterialMix);
-    vec3 blendedTexColor = prevTexRgb * prevMatWeight + currTexRgb * currMatWeight;
 
     // Micro grain normal perturbation (reoriented blending)
     // Both uncarved stone wall (0.85) and carved portrait (1.15) carry tactile grain
@@ -191,15 +202,14 @@ export const CLASSIC_5TAP_FRAGMENT_SHADER = /* glsl */ `
     // MODE A: OBSIDIAN DARK MARBLE & RAW SANDSTONE (Faithful to nocturnal stones)
     // =========================================================================
     vec3 darkStoneAlbedo = blendedBaseColor * clamp(1.0 + (microGrain - 0.5) * microAlbedoStr * 1.45, 0.45, 1.75);
-    vec3 darkWall = darkStoneAlbedo;
     float portraitPresence = smoothstep(0.008, 0.048, rawHeight) * reveal;
     float sculptLift = clamp(portraitPresence * 0.50 + height * 0.56 + vein * 0.16 * reveal, 0.0, 1.0);
-    vec3 sculptedStone = mix(darkWall, darkWall * 3.2 + vec3(0.22, 0.208, 0.194), sculptLift);
+    vec3 sculptedStone = mix(darkStoneAlbedo, darkStoneAlbedo * 3.2 + vec3(0.22, 0.208, 0.194), sculptLift);
 
     // Mineral crystalline glint under specular highlight
     float mineralGlint = 0.65 + matGlint * pow(microGrain, 2.2);
 
-    vec3 darkLit = darkWall * 0.75;
+    vec3 darkLit = darkStoneAlbedo * 0.75;
     // Torch illuminates dark stone wall even before full relief displacement
     float wallDarkTorch = max(dot(normal, lightDir), 0.0) * directTorch * 0.025;
     darkLit += wallDarkTorch;

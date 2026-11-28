@@ -36,7 +36,6 @@ export const SOFT_CONE_FAST_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uLightPos;
   uniform vec3 uPulseLightPos;
   uniform float uPulseStrength;
-  uniform vec2 uMouseUv;
   uniform float uTheme; // 0.0 = Obsidian Dark Marble, 1.0 = Alabaster Plaster
   uniform float uIsPlaying;
   uniform float uArtistMix;
@@ -230,15 +229,14 @@ export const SOFT_CONE_FAST_FRAGMENT_SHADER = /* glsl */ `
     // MODE A: OBSIDIAN DARK MARBLE & VOLCANIC BASALT (Dramatic Chiaroscuro)
     // =========================================================================
     vec3 darkStoneAlbedo = blendedBaseColor * clamp(1.0 + (microGrain - 0.5) * microAlbedoStr * 1.5, 0.45, 1.75);
-    vec3 darkWall = darkStoneAlbedo;
     // Lift all carved portrait planes (including lower cheeks/philtrum receiving cast shadows) while keeping flat wall dark!
     float portraitPresence = smoothstep(0.008, 0.048, rawHeight) * reveal;
     float sculptLift = clamp(portraitPresence * 0.50 + height * 0.56 + vein * 0.16 * reveal, 0.0, 1.0);
-    vec3 sculptedStone = mix(darkWall, darkWall * 3.2 + vec3(0.22, 0.208, 0.194), sculptLift);
+    vec3 sculptedStone = mix(darkStoneAlbedo, darkStoneAlbedo * 3.2 + vec3(0.22, 0.208, 0.194), sculptLift);
 
     float mineralGlint = 0.65 + matGlint * pow(microGrain, 2.2);
 
-    vec3 darkLit = darkWall * 0.75;
+    vec3 darkLit = darkStoneAlbedo * 0.75;
     float wallDarkTorch = max(dot(normal, lightDir), 0.0) * directTorch * 0.025;
     darkLit += wallDarkTorch;
 

@@ -8,8 +8,6 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uHeightMap;
   uniform sampler2D uPrevHeightMap;
   uniform sampler2D uShadowHeightMap;
-  uniform sampler2D uVeinMap;
-  uniform sampler2D uPrevVeinMap;
   uniform sampler2D uCavityMap;
   uniform sampler2D uPrevCavityMap;
   uniform sampler2D uTrailMap;
@@ -23,8 +21,6 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
   uniform float uPrevNormalStr;
   uniform float uCurrAlbedoStr;
   uniform float uPrevAlbedoStr;
-  uniform float uCurrGlint;
-  uniform float uPrevGlint;
   uniform vec2 uCurrContrast;
   uniform vec2 uPrevContrast;
   uniform vec3 uCurrBaseColor;
@@ -37,7 +33,6 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uLightPos;
   uniform vec3 uPulseLightPos;
   uniform float uPulseStrength;
-  uniform vec2 uMouseUv;
   uniform float uTheme; // 0.0 = White Pen on Black Cardstock, 1.0 = Black Dip Pen on Sketch Paper
   uniform float uIsPlaying;
   uniform float uSonicPhase;
@@ -80,7 +75,7 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
   const float DRY_SKIP_DOT_STRENGTH = 0.50;
 
   // 浅色主题（白纸/白石膏）古典铁胆钢笔墨色（微暖深炭黑）
-  const vec3 LIGHT_INK_COLOR = vec3(0.125, 0.120, 0.114);
+  const vec3 LIGHT_INK_COLOR = vec3(0.165, 0.155, 0.150);
   // 深色主题（黑卡纸）高光白钢笔墨色（樱花/百乐高光白笔微暖钛白）
   const vec3 DARK_WHITE_INK_COLOR = vec3(0.942, 0.930, 0.904);
 
@@ -185,7 +180,6 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     // holding 1.0x dense infill strictly for deep shadow cores!
     float tierBase = 0.02;
     float tierSpan = 0.50;
-    float trackLightTouch = 1.0;
 
     if (tierMode == 3) {
       float macro3 = floor(strokeId * 0.33333334);
@@ -330,7 +324,6 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     float rawHeight = decodeHeight16Lod0(uHeightMap, vPortraitUv);
     float smoothH = textureLod(uShadowHeightMap, vPortraitUv, 0.0).r;
     float cavity = textureLod(uCavityMap, vPortraitUv, 0.0).r;
-    float vein = textureLod(uVeinMap, vPortraitUv, 0.0).r;
     vec3 portraitN = textureLod(uPortraitNormalMap, vPortraitUv, 0.0).rgb * 2.0 - 1.0;
     vec2 macroN = textureLod(uPortraitNormalMap, vPortraitUv, 3.2).rg * 2.0 - 1.0;
 
@@ -344,9 +337,6 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
 
       float prevCavity = textureLod(uPrevCavityMap, vPrevPortraitUv, 0.0).r;
       cavity = mix(prevCavity, cavity, currWeight);
-
-      float prevVein = textureLod(uPrevVeinMap, vPrevPortraitUv, 0.0).r;
-      vein = mix(prevVein, vein, uArtistMix);
 
       vec3 prevPortraitN = textureLod(uPrevPortraitNormalMap, vPrevPortraitUv, 0.0).rgb * 2.0 - 1.0;
       portraitN = normalize(mix(
@@ -441,14 +431,9 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
 
     float rawTorchProx = smoothstep(2.15, 0.15, dist);
     float directTorch = rawTorchProx * torchStr;
-    float torchFalloff = max(
-      max(directTorch, fieldVal * 0.95),
-      max(vWaveSweep * 0.9, matWaveBand * 0.95)
-    );
-    float normFalloff = max(
-      max(rawTorchProx, fieldVal * 0.92),
-      max(vWaveSweep * 0.9, matWaveBand * 0.95)
-    );
+    float waveGlow = max(vWaveSweep * 0.9, matWaveBand * 0.95);
+    float torchFalloff = max(directTorch, max(fieldVal * 0.95, waveGlow));
+    float normFalloff = max(rawTorchProx, max(fieldVal * 0.92, waveGlow));
 
     float selfShadow = 1.0;
     if (reveal > 0.01 && directTorch > 0.008) {
@@ -552,12 +537,22 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
         float litRimWeight = clamp(darkIllum * 1.12, 0.0, 1.0) * mix(0.10, 1.0, selfShadow);
         float activeEdgeWeight = mix(litRimWeight, shadeWeight, uTheme);
 
-        vec3 maxSig = sampleContourSignals(uCavityMap, uPortraitNormalMap, vPortraitUv);
+        // Reuse already-decoded Mip-0 cavity & portraitN at center pixel when static (saves 2 texture taps!)
+        vec3 maxSig;
         if (uArtistMix < 0.999) {
           float pW = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
           float cW = smoothstep(0.18, 1.0, uArtistMix);
+          vec3 currSig = sampleContourSignals(uCavityMap, uPortraitNormalMap, vPortraitUv);
           vec3 prevSig = sampleContourSignals(uPrevCavityMap, uPrevPortraitNormalMap, vPrevPortraitUv);
-          maxSig = prevSig * pW + maxSig * cW;
+          maxSig = prevSig * pW + currSig * cW;
+        } else {
+          float cRef0 = textureLod(uCavityMap, vPortraitUv, 1.55).r;
+          vec3 nRef0 = normalize(textureLod(uPortraitNormalMap, vPortraitUv, 1.65).rgb * 2.0 - 1.0);
+          maxSig = vec3(
+            max(cRef0 - cavity, 0.0) * 8.2,
+            max(cavity - cRef0, 0.0) * 8.2,
+            length(portraitN - nRef0) * 2.35
+          );
         }
 
         // Morphological circular pen-nib dilation (3 concentric staggered rings = solid round nib disk!)
