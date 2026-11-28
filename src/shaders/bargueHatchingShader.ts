@@ -60,8 +60,10 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
   const float STROKE_THICKNESS = 0.90;
   // 副排线（交叉菱形网眼）出现比例总控：越小画面越以单向主排线为主导，越大交叉暗部越重（推荐：0.40 ~ 1.00）
   const float CROSS_HATCH_AMOUNT = 0.78;
-  // 五官与结构外轮廓细勾线强度：0.0=纯排线，1.0=自然钢笔起稿勾边，1.4=鲜明速写勾线
-  const float CONTOUR_LINE_STRENGTH = 0.65;
+  // 五官与外轮廓勾边物理粗细：0.0=关闭勾边；只改变描边像素粗细（0.35=极细游丝，0.75=标准细钢笔，1.00=重压粗勾线），墨色恒定实黑不发灰！
+  const float CONTOUR_THICKNESS = 0.15;
+  // 五官与衣纹勾边丰富度：只控制“勾多少细节”（0.45=仅勾眼瞳/唇缝/主轮廓，1.0=标准结构线，1.45=丰富衣纹细节），不改变墨色深浅！
+  const float CONTOUR_AMOUNT = 0.85;
   // 顺应块面起伏的手腕微弧度：0.0=纯平行斜线，1.0=自然包裹五官/衣褶起伏（推荐：0.40 ~ 1.40）
   const float FORM_FOLLOW_STRENGTH = 0.76;
   // 手绘松弛与不均匀度：控制邻线间距微抖、单笔长短错落与轻重笔压（推荐：0.30 ~ 0.85）
@@ -102,6 +104,22 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     vec2 c = hash22(i + vec2(0.0, 1.0));
     vec2 d = hash22(i + vec2(1.0, 1.0));
     return mix(mix(a.x, b.x, u.x), mix(c.x, d.x, u.x), u.y);
+  }
+
+  /**
+   * Samples a razor-sharp ~1px anatomical crease (x), convex catch-light ridge (y), and silhouette break (z)
+   * seed signal so morphological pen-nib disk dilation scales physical stroke width cleanly with 100% solid ink!
+   */
+  vec3 sampleContourSignals(sampler2D cavTex, sampler2D normTex, vec2 pUv) {
+    float c0 = textureLod(cavTex, pUv, 0.0).r;
+    float cRef = textureLod(cavTex, pUv, 1.55).r;
+    vec3 n0 = normalize(textureLod(normTex, pUv, 0.0).rgb * 2.0 - 1.0);
+    vec3 nRef = normalize(textureLod(normTex, pUv, 1.65).rgb * 2.0 - 1.0);
+
+    float crease = max(cRef - c0, 0.0) * 8.2;
+    float ridge = max(c0 - cRef, 0.0) * 8.2;
+    float silBreak = length(n0 - nRef) * 2.35;
+    return vec3(crease, ridge, silBreak);
   }
 
   /**
@@ -303,14 +321,12 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     float fieldVal = textureLod(uTrailMap, vUv, 0.0).r;
     float reveal = max(smoothstep(0.02, 0.70, fieldVal), vWaveSweep * 0.82);
 
-    // 1. Decode 16-bit sculptural height & multi-scale features in uniform control flow
+    // 1. Decode 16-bit sculptural height & surface attributes in uniform control flow
     float rawHeight = decodeHeight16Lod0(uHeightMap, vPortraitUv);
     float smoothH = textureLod(uShadowHeightMap, vPortraitUv, 0.0).r;
     float cavity = textureLod(uCavityMap, vPortraitUv, 0.0).r;
-    float cavityMid = textureLod(uCavityMap, vPortraitUv, 1.75).r;
     float vein = textureLod(uVeinMap, vPortraitUv, 0.0).r;
     vec3 portraitN = textureLod(uPortraitNormalMap, vPortraitUv, 0.0).rgb * 2.0 - 1.0;
-    vec3 portraitNMid = textureLod(uPortraitNormalMap, vPortraitUv, 1.75).rgb * 2.0 - 1.0;
     vec2 macroN = textureLod(uPortraitNormalMap, vPortraitUv, 3.2).rg * 2.0 - 1.0;
 
     if (uArtistMix < 0.999) {
@@ -322,37 +338,25 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
       smoothH = mix(rawHeight, smoothH, currWeight);
 
       float prevCavity = textureLod(uPrevCavityMap, vPrevPortraitUv, 0.0).r;
-      float prevCavityMid = textureLod(uPrevCavityMap, vPrevPortraitUv, 1.75).r;
       cavity = mix(prevCavity, cavity, currWeight);
-      cavityMid = mix(prevCavityMid, cavityMid, currWeight);
 
       float prevVein = textureLod(uPrevVeinMap, vPrevPortraitUv, 0.0).r;
       vein = mix(prevVein, vein, uArtistMix);
 
       vec3 prevPortraitN = textureLod(uPrevPortraitNormalMap, vPrevPortraitUv, 0.0).rgb * 2.0 - 1.0;
-      vec3 prevPortraitNMid = textureLod(uPrevPortraitNormalMap, vPrevPortraitUv, 1.75).rgb * 2.0 - 1.0;
       portraitN = normalize(mix(
         mix(vec3(0.0, 0.0, 1.0), prevPortraitN, prevWeight),
         portraitN,
-        currWeight
-      ));
-      portraitNMid = normalize(mix(
-        mix(vec3(0.0, 0.0, 1.0), prevPortraitNMid, prevWeight),
-        portraitNMid,
         currWeight
       ));
       vec2 prevMacroN = textureLod(uPrevPortraitNormalMap, vPrevPortraitUv, 3.2).rg * 2.0 - 1.0;
       macroN = mix(prevMacroN, macroN, currWeight);
     } else {
       portraitN = normalize(portraitN);
-      portraitNMid = normalize(portraitNMid);
     }
 
     float concavity = max(0.5 - cavity, 0.0) * 2.0;
     float convexity = max(cavity - 0.5, 0.0) * 2.0;
-    float fineCrease = max(cavityMid - cavity, 0.0) * 7.0;
-    float fineRidge = max(cavity - cavityMid, 0.0) * 7.0;
-    float normalBreak = length(portraitN - portraitNMid);
     float edgeSlope = clamp(length(portraitN.xy), 0.0, 1.0);
 
     // Precompute ALL screen-space derivatives in uniform control flow (100% ANGLE/D3D11 safe)
@@ -530,39 +534,89 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
       float musicRipple = 1.0 + uIsPlaying * sonicWave * 0.07;
 
       // -----------------------------------------------------------------------
-      // A. Fine-Nib Structural Contour Layer (1~2px DoG Creases & Silhouette Rims)
+      // A. True Variable-Width Solid-Ink Pen Contour Layer (Morphological Nib Disk)
+      //    - CONTOUR_THICKNESS scales physical stroke width (never fades ink to gray!)
+      //    - CONTOUR_AMOUNT controls how many subtle creases cross the ink threshold
       // -----------------------------------------------------------------------
-      if (CONTOUR_LINE_STRENGTH > 0.01) {
+      if (CONTOUR_THICKNESS > 0.01 && CONTOUR_AMOUNT > 0.01) {
         float contourSkipNoise = paperNoise(isoUv * 105.0 + 17.4);
-        float cStr = clamp(CONTOUR_LINE_STRENGTH, 0.35, 1.6);
+        float cAmt = clamp(CONTOUR_AMOUNT, 0.25, 2.2);
+        float cThick = max(CONTOUR_THICKNESS, 0.10);
 
         float shadeWeight = clamp(1.0 - litExposure * 0.85 + (1.0 - selfShadow) * 0.48, 0.0, 1.0);
-        float creaseGateL = mix(0.35, 0.20, shadeWeight) / cStr;
-        float creaseLineL = smoothstep(creaseGateL, creaseGateL + 0.20, fineCrease);
+        float litRimWeight = clamp(darkIllum * 1.12, 0.0, 1.0) * mix(0.10, 1.0, selfShadow);
+        float activeEdgeWeight = mix(litRimWeight, shadeWeight, uTheme);
 
-        float silSignalL = normalBreak * 1.50 + heightCliff * smoothstep(0.50, 0.84, edgeSlope);
-        float silGateL = mix(0.66, 0.38, shadeWeight) / sqrt(cStr);
-        float silLineL = smoothstep(silGateL, silGateL + 0.25, silSignalL) * smoothstep(0.015, 0.050, rawHeight);
+        vec3 maxSig = sampleContourSignals(uCavityMap, uPortraitNormalMap, vPortraitUv);
+        if (uArtistMix < 0.999) {
+          float pW = 1.0 - smoothstep(0.0, 0.72, uArtistMix);
+          float cW = smoothstep(0.18, 1.0, uArtistMix);
+          vec3 prevSig = sampleContourSignals(uPrevCavityMap, uPrevPortraitNormalMap, vPrevPortraitUv);
+          maxSig = prevSig * pW + maxSig * cW;
+        }
 
-        float litContourSkip = smoothstep(0.18 * DRY_SKIP_PROBABILITY, 0.52 * DRY_SKIP_PROBABILITY + 0.06,
-                                          contourSkipNoise + shadeWeight * 0.38 + fineCrease * 0.55);
+        // Morphological circular pen-nib dilation (3 concentric staggered rings = solid round nib disk!)
+        // Scales physical stroke width from ~0.9px hairline (0.35) up to ~6px bold dip-pen line (2.0+)!
+        float nibPressureScale = mix(0.58, 1.26, activeEdgeWeight);
+        float dilateIsoRad = max(cThick * nibPressureScale - 0.30, 0.0) * 0.00215;
+
+        if (dilateIsoRad > 0.00005 && uArtistMix >= 0.999) {
+          vec2 rOuter = vec2(dilateIsoRad / safeAspect, dilateIsoRad);
+          vec2 rInner = rOuter * 0.38;
+          vec2 rMidDiag = rOuter * (0.68 * 0.7071);
+          vec2 rOutDiag = rOuter * 0.7071;
+
+          // Ring 1 (0.38 R cardinal cross) + Ring 2 (0.68 R diagonal cross) + Ring 3 (1.0 R 8-point octagon)
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2( rInner.x, 0.0), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(-rInner.x, 0.0), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(0.0,  rInner.y), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(0.0, -rInner.y), 0.002, 0.998)));
+
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2( rMidDiag.x,  rMidDiag.y), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(-rMidDiag.x,  rMidDiag.y), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2( rMidDiag.x, -rMidDiag.y), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(-rMidDiag.x, -rMidDiag.y), 0.002, 0.998)));
+
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2( rOuter.x, 0.0), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(-rOuter.x, 0.0), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(0.0,  rOuter.y), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(0.0, -rOuter.y), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2( rOutDiag.x,  rOutDiag.y), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(-rOutDiag.x,  rOutDiag.y), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2( rOutDiag.x, -rOutDiag.y), 0.002, 0.998)));
+          maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(-rOutDiag.x, -rOutDiag.y), 0.002, 0.998)));
+        }
+
+        // For ultra-thin hairlines (cThick < 0.65), slice higher up the ridge crest to narrow sub-2px grooves
+        // with ZERO opacity dimming (100% solid dark ink at every thickness!)
+        float thinPinch = mix(1.52, 1.00, smoothstep(0.20, 0.65, cThick));
+
+        float creaseGateL = (mix(0.42, 0.22, shadeWeight) / cAmt) * thinPinch;
+        float creaseLineL = smoothstep(creaseGateL - 0.05, creaseGateL + 0.05, maxSig.x);
+
+        float silSignalL = maxSig.z + heightCliff * smoothstep(0.54, 0.88, edgeSlope) * 0.45;
+        float silGateL = (mix(0.66, 0.36, shadeWeight) / cAmt) * thinPinch;
+        float silLineL = smoothstep(silGateL - 0.05, silGateL + 0.06, silSignalL) * smoothstep(0.015, 0.050, rawHeight);
+
+        float litContourSkip = smoothstep(0.18 * DRY_SKIP_PROBABILITY, 0.52 * DRY_SKIP_PROBABILITY + 0.05,
+                                          contourSkipNoise + shadeWeight * 0.40 + maxSig.x * 0.50);
         float lightContour = max(creaseLineL, silLineL) * litContourSkip;
 
-        float litRimWeight = clamp(darkIllum * 1.12, 0.0, 1.0) * mix(0.10, 1.0, selfShadow);
-        float rimGateD = mix(0.48, 0.21, litRimWeight) / cStr;
-        float rimLineD = smoothstep(rimGateD, rimGateD + 0.20, fineRidge);
+        float rimGateD = (mix(0.48, 0.22, litRimWeight) / cAmt) * thinPinch;
+        float rimLineD = smoothstep(rimGateD - 0.05, rimGateD + 0.05, maxSig.y);
 
-        float silGateD = mix(0.74, 0.42, litRimWeight) / sqrt(cStr);
-        float silLineD = smoothstep(silGateD, silGateD + 0.25, silSignalL) * smoothstep(0.20, 0.56, litRimWeight);
+        float silGateD = (mix(0.72, 0.40, litRimWeight) / cAmt) * thinPinch;
+        float silLineD = smoothstep(silGateD - 0.05, silGateD + 0.06, silSignalL) * smoothstep(0.20, 0.56, litRimWeight);
 
-        float darkContourSkip = smoothstep(0.18 * DRY_SKIP_PROBABILITY, 0.52 * DRY_SKIP_PROBABILITY + 0.06,
-                                           contourSkipNoise + litRimWeight * 0.38 + fineRidge * 0.50);
+        float darkContourSkip = smoothstep(0.18 * DRY_SKIP_PROBABILITY, 0.52 * DRY_SKIP_PROBABILITY + 0.05,
+                                           contourSkipNoise + litRimWeight * 0.38 + maxSig.y * 0.48);
         float darkContour = max(rimLineD, silLineD)
-                          * smoothstep(0.06, 0.24, litRimWeight + fineRidge * 0.18)
+                          * smoothstep(0.06, 0.22, litRimWeight + maxSig.y * 0.20)
                           * (1.0 - darkGrooveCut)
                           * darkContourSkip;
 
-        contourInk = mix(darkContour, lightContour, uTheme) * min(CONTOUR_LINE_STRENGTH, 1.25);
+        // 100% solid ink at every CONTOUR_THICKNESS (zero gray fade!)
+        contourInk = mix(darkContour, lightContour, uTheme);
       }
 
       // -----------------------------------------------------------------------
@@ -602,7 +656,7 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     }
 
     float hatchInk = 1.0 - (1.0 - strokeLayer1) * (1.0 - strokeLayer2) * (1.0 - strokeLayer3);
-    float totalInk = clamp(max(hatchInk, contourInk * 0.92) * portraitMask, 0.0, 1.0);
+    float totalInk = clamp(max(hatchInk, contourInk) * portraitMask, 0.0, 1.0);
 
     // =========================================================================
     // MODE A: WHITE GEL PEN HIGHLIGHT SKETCH ON BLACK CARDSTOCK (uTheme = 0.0)
@@ -647,7 +701,7 @@ export const bargueHatchingShader: ShaderPreset = {
   name: '古典炭精速写',
   shortLabel: 'Bargue Sketch',
   englishName: 'BARGUE HATCH',
-  description: '主次分明的三档同轨倍距钢笔排线（3:1.7:1 亮疏暗密），克制局部锐角副排线，兼具虚实勾边、干笔断触与黑卡白钢笔速写。',
+  description: '主次分明的三档同轨倍距钢笔排线（3:1.7:1 亮疏暗密），克制局部锐角副排线，兼具实黑可变粗细勾边、干笔断触与黑卡白钢笔速写。',
   vertexShader: BASE_RELIEF_VERTEX_SHADER,
   fragmentShader: BARGUE_HATCHING_FRAGMENT_SHADER,
 };
