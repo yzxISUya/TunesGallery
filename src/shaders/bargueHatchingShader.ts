@@ -288,10 +288,10 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
               float gapDist = abs(skipLocal - skipCenter);
               dryNibPinch = smoothstep(gapHalf * 0.50, gapHalf * 1.12, gapDist);
 
-              // Optional upgrade hook: micro ink bead deposited inside the dry-nib skip gap
-              if (DRY_SKIP_DOT_STRENGTH > 0.001 && fract(hSkip.y * 9.31) < DRY_SKIP_DOT_STRENGTH) {
+              // Optional upgrade hook: micro ink bead deposited inside active stroke dry-nib skip gaps
+              if (DRY_SKIP_DOT_STRENGTH > 0.001 && featherTaper > 0.35 && fract(hSkip.y * 9.31) < DRY_SKIP_DOT_STRENGTH) {
                 float alongSkipPx = gapDist / max(fwS * skipFreq, 1e-4);
-                float dotRadPx = clamp(baseHalfDuty * invFwU * 0.80, 0.58, 1.50);
+                float dotRadPx = clamp(baseHalfDuty * featherTaper * invFwU * 0.80, 0.52, 1.50);
                 skipDotInk = 1.0 - smoothstep(dotRadPx - 0.48, dotRadPx + 0.48, length(vec2(distPx, alongSkipPx)));
               }
             }
@@ -302,10 +302,10 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
           float halfWidthPx = effHalfDuty * invFwU;
 
           float strokeInk = 0.0;
-          if (halfWidthPx > 0.10) {
-            float aaCenter = max(halfWidthPx, 0.34);
-            float subPxGain = clamp(halfWidthPx / 0.34, 0.0, 1.0);
-            strokeInk = (1.0 - smoothstep(aaCenter - 0.48, aaCenter + 0.48, distPx)) * subPxGain;
+          if (halfWidthPx > 0.20) {
+            // Pure geometric 1px SDF anti-aliasing (zero artificial gray opacity fade!)
+            float aaCenter = max(halfWidthPx, 0.38);
+            strokeInk = 1.0 - smoothstep(aaCenter - 0.46, aaCenter + 0.46, distPx);
           }
           layerInk = max(layerInk, max(strokeInk, skipDotInk));
         }
@@ -362,7 +362,10 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     vec2 gradSmoothH = vec2(dFdx(smoothH), dFdy(smoothH));
     float heightCliff = fwidth(rawHeight) * 40.0;
 
-    float portraitMask = smoothstep(0.008, 0.044, rawHeight) * smoothstep(0.02, 0.36, reveal);
+    // Physical emerged relief height: zero on flat uncarved wall AND zero where spotlight height settles back to paper!
+    float emergedHeight = rawHeight * reveal;
+    float silhouetteMask = smoothstep(0.006, 0.036, rawHeight);
+    float reliefEmergence = silhouetteMask * smoothstep(0.03, 0.64, reveal);
     vec3 wallN = textureLod(uWallNormalMap, vUv, 0.0).rgb * 2.0 - 1.0;
     vec3 blendedN = mix(wallN, portraitN, reveal);
 
@@ -507,7 +510,10 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     float darkReserveCutoff = mix(0.08, 0.36, HIGHLIGHT_RESERVE);
     float darkWhiteDrive = pow(smoothstep(darkReserveCutoff, 0.95, rawWhiteSignal), 1.24);
 
-    float activeDrive = mix(darkWhiteDrive, lightInkDrive, uTheme);
+    // Couple tonal drive directly to physical reliefEmergence:
+    // As spotlight height sinks back into flat paper at the rim, dense hatching steps down to 1.7x -> 3.0x sparse
+    // and terminates in crisp needle-sharp solid-ink tips (zero semi-transparent eraser haze!)
+    float activeDrive = mix(darkWhiteDrive, lightInkDrive, uTheme) * reliefEmergence;
     float activeGrooveCut = mix(darkGrooveCut, smoothstep(0.32, 0.62, concavity), uTheme);
 
     float strokeLayer1 = 0.0;
@@ -515,7 +521,7 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     float strokeLayer3 = 0.0;
     float contourInk = 0.0;
 
-    if (portraitMask > 0.008) {
+    if (emergedHeight > 0.0010) {
       float fineTooth = paperNoise(isoUv * 380.0);
       float paperValley = clamp((0.55 - microGrain) * 0.68 + (0.62 - fineTooth) * 0.86, 0.0, 1.0);
       float wristWaveBase = paperNoise(isoUv * 7.6 + 3.1) - 0.5;
@@ -524,14 +530,14 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
       float musicRipple = 1.0 + uIsPlaying * sonicWave * 0.07;
 
       // -----------------------------------------------------------------------
-      // A. True Variable-Width Solid-Ink Pen Contour Layer (Morphological Nib Disk)
-      //    - CONTOUR_THICKNESS scales physical stroke width (never fades ink to gray!)
-      //    - CONTOUR_AMOUNT controls how many subtle creases cross the ink threshold
+      // A. True Variable-Width Solid-Ink Pen Contour Layer (Height-Emergence Driven)
       // -----------------------------------------------------------------------
-      if (CONTOUR_THICKNESS > 0.01 && CONTOUR_AMOUNT > 0.01) {
+      float contourEmergence = silhouetteMask * smoothstep(0.08, 0.56, reveal);
+      if (CONTOUR_THICKNESS > 0.01 && CONTOUR_AMOUNT > 0.01 && contourEmergence > 0.02) {
         float contourSkipNoise = paperNoise(isoUv * 105.0 + 17.4);
         float cAmt = clamp(CONTOUR_AMOUNT, 0.25, 2.2);
-        float cThick = max(CONTOUR_THICKNESS, 0.10);
+        // Nib naturally lifts thinner as relief sinks back into flat paper near the spotlight rim!
+        float cThick = max(CONTOUR_THICKNESS, 0.10) * (0.35 + 0.65 * contourEmergence);
 
         float shadeWeight = clamp(1.0 - litExposure * 0.85 + (1.0 - selfShadow) * 0.48, 0.0, 1.0);
         float litRimWeight = clamp(darkIllum * 1.12, 0.0, 1.0) * mix(0.10, 1.0, selfShadow);
@@ -587,6 +593,10 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
           maxSig = max(maxSig, sampleContourSignals(uCavityMap, uPortraitNormalMap, clamp(vPortraitUv + vec2(-rOutDiag.x, -rOutDiag.y), 0.002, 0.998)));
         }
 
+        // Scale crease/silhouette relief amplitude by physical contourEmergence:
+        // Shallow creases drop below threshold first as height flattens, terminating in solid crisp ink!
+        maxSig *= contourEmergence;
+
         // For ultra-thin hairlines (cThick < 0.65), slice higher up the ridge crest to narrow sub-2px grooves
         // with ZERO opacity dimming (100% solid dark ink at every thickness!)
         float thinPinch = mix(1.52, 1.00, smoothstep(0.20, 0.65, cThick));
@@ -594,9 +604,9 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
         float creaseGateL = (mix(0.42, 0.22, shadeWeight) / cAmt) * thinPinch;
         float creaseLineL = smoothstep(creaseGateL - 0.05, creaseGateL + 0.05, maxSig.x);
 
-        float silSignalL = maxSig.z + heightCliff * smoothstep(0.54, 0.88, edgeSlope) * 0.45;
+        float silSignalL = maxSig.z + heightCliff * contourEmergence * smoothstep(0.54, 0.88, edgeSlope) * 0.45;
         float silGateL = (mix(0.66, 0.36, shadeWeight) / cAmt) * thinPinch;
-        float silLineL = smoothstep(silGateL - 0.05, silGateL + 0.06, silSignalL) * smoothstep(0.015, 0.050, rawHeight);
+        float silLineL = smoothstep(silGateL - 0.05, silGateL + 0.06, silSignalL);
 
         float litContourSkip = smoothstep(0.18 * DRY_SKIP_PROBABILITY, 0.52 * DRY_SKIP_PROBABILITY + 0.05,
                                           contourSkipNoise + shadeWeight * 0.40 + maxSig.x * 0.50);
@@ -657,7 +667,8 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
     }
 
     float hatchInk = 1.0 - (1.0 - strokeLayer1) * (1.0 - strokeLayer2) * (1.0 - strokeLayer3);
-    float totalInk = clamp(max(hatchInk, contourInk) * portraitMask, 0.0, 1.0);
+    // Pure binary ink coverage: zero alpha-mask feathering at the spotlight boundary!
+    float totalInk = clamp(max(hatchInk, contourInk), 0.0, 1.0);
 
     // =========================================================================
     // MODE A: WHITE GEL PEN HIGHLIGHT SKETCH ON BLACK CARDSTOCK (uTheme = 0.0)
