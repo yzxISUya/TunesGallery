@@ -7,6 +7,8 @@ export const BASE_RELIEF_VERTEX_SHADER = /* glsl */ `
   uniform float uPrevImageAspect;
   uniform float uArtistMix;
   uniform float uSlideDir;
+  uniform float uShaderMix;
+  uniform float uShaderSlideDir;
 
   varying vec2 vUv;
   varying vec2 vPortraitUv;
@@ -59,6 +61,15 @@ export const BASE_RELIEF_VERTEX_SHADER = /* glsl */ `
     } else {
       vPrevPortraitUv = vPortraitUv;
     }
+
+    if (uShaderMix < 0.999) {
+      float shaderFront = uShaderSlideDir > 0.0 ? (1.16 - uShaderMix * 1.32) : (-0.16 + uShaderMix * 1.32);
+      float shaderWaveCenter = shaderFront + uShaderSlideDir * 0.07;
+      float shaderWaveDist = abs(uv.x - shaderWaveCenter);
+      float shaderWaveBand = exp(-shaderWaveDist * shaderWaveDist * 34.0) * sin(uShaderMix * 3.14159265) * 0.62;
+      waveBand = max(waveBand, shaderWaveBand);
+    }
+
     vWaveSweep = waveBand;
 
     // Sample high-precision asymmetric reveal field + horizontal transition wave

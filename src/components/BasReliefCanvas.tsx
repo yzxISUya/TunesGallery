@@ -14,11 +14,33 @@ interface BasReliefSceneProps {
   activeMaterial?: MaterialPreset;
   materialSlideDirection?: -1 | 1;
   activeShader?: ShaderPreset;
+  shaderSlideDirection?: -1 | 1;
   hotspots: Array<[number, number]>;
   isPlaying: boolean;
   scrollProgress: number;
   themeMode: ThemeMode;
   ambientPulseEnabled: boolean;
+}
+
+interface SculpturalBasReliefProps extends BasReliefSceneProps {
+  snapshotCanvasRef: React.RefObject<HTMLCanvasElement | null>;
+}
+
+function getShaderWipeStops(eased: number, dir: -1 | 1) {
+  const uvFront = dir > 0 ? 1.16 - eased * 1.32 : -0.16 + eased * 1.32;
+  const centerPct = ((uvFront - 0.5) * 1.04 + 0.5) * 100;
+  const featherPct = 11.5;
+  return {
+    p0: centerPct - featherPct,
+    p1: centerPct + featherPct,
+  };
+}
+
+function formatShaderWipeMask(eased: number, dir: -1 | 1): string {
+  const { p0, p1 } = getShaderWipeStops(eased, dir);
+  return dir > 0
+    ? `linear-gradient(94deg, #000 ${p0.toFixed(2)}%, transparent ${p1.toFixed(2)}%)`
+    : `linear-gradient(86deg, transparent ${p0.toFixed(2)}%, #000 ${p1.toFixed(2)}%)`;
 }
 
 function createPlaceholderTexture() {
@@ -68,15 +90,17 @@ function SculpturalBasRelief({
   activeMaterial = defaultMaterial,
   materialSlideDirection = 1,
   activeShader = defaultShader,
+  shaderSlideDirection = 1,
   hotspots,
   isPlaying,
   scrollProgress,
   themeMode,
   ambientPulseEnabled,
-}: BasReliefSceneProps) {
+  snapshotCanvasRef,
+}: SculpturalBasReliefProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const shaderMatRef = useRef<THREE.ShaderMaterial>(null);
-  const { viewport, scene, gl } = useThree();
+  const { viewport, scene, gl, camera } = useThree();
 
   // Synchronize scene.background and gl clearColor when themeMode changes
   useEffect(() => {
@@ -134,22 +158,100 @@ function SculpturalBasRelief({
   materialSlideDirectionRef.current = materialSlideDirection;
 
   const activeShaderIdRef = useRef<string>(activeShader.id);
+  const shaderTransitionProgressRef = useRef<number>(1.0);
+  const shaderWipeDirRef = useRef<-1 | 1>(shaderSlideDirection);
+  const skipShaderCompileDeltaRef = useRef<boolean>(false);
 
-  // Hot-swap WebGL ShaderMaterial program on both preset switch AND Vite HMR GLSL edits
+  // Smooth directional snapshot wipe + sculptural wave crest on shader preset switch (plus instant Vite HMR GLSL reload)
   useEffect(() => {
     const mat = shaderMatRef.current;
     if (!mat) return;
-    if (
-      activeShaderIdRef.current !== activeShader.id ||
+
+    const isPresetSwitch = activeShaderIdRef.current !== activeShader.id;
+    const isCodeChanged =
       mat.vertexShader !== activeShader.vertexShader ||
-      mat.fragmentShader !== activeShader.fragmentShader
-    ) {
-      activeShaderIdRef.current = activeShader.id;
+      mat.fragmentShader !== activeShader.fragmentShader;
+
+    if (!isPresetSwitch && !isCodeChanged) return;
+
+    if (!isPresetSwitch) {
+      // Vite HMR edit on the currently active shader: hot-swap immediately in place
       mat.vertexShader = activeShader.vertexShader;
       mat.fragmentShader = activeShader.fragmentShader;
       mat.needsUpdate = true;
+      return;
     }
-  }, [activeShader]);
+
+    const snapCanvas = snapshotCanvasRef.current;
+    const srcCanvas = gl.domElement;
+    const w = srcCanvas.width;
+    const h = srcCanvas.height;
+
+    if (snapCanvas && w > 0 && h > 0) {
+      // Render 1 guaranteed-fresh frame of the outgoing shader before swapping programs
+      gl.render(scene, camera);
+
+      const prevProgress = shaderTransitionProgressRef.current;
+      const prevDir = shaderWipeDirRef.current;
+      const resized = snapCanvas.width !== w || snapCanvas.height !== h;
+      if (resized) {
+        snapCanvas.width = w;
+        snapCanvas.height = h;
+      }
+
+      const ctx = snapCanvas.getContext('2d');
+      if (ctx) {
+        if (!resized && prevProgress < 1.0) {
+          // Rapid consecutive clicks: flatten the mid-wipe visual composite seamlessly with zero jump
+          const prevEased = 1.0 - Math.pow(1.0 - prevProgress, 3.0);
+          const { p0, p1 } = getShaderWipeStops(prevEased, prevDir);
+          const grad = ctx.createLinearGradient(
+            (p0 / 100) * w,
+            prevDir > 0 ? h * 0.52 : h * 0.48,
+            (p1 / 100) * w,
+            prevDir > 0 ? h * 0.48 : h * 0.52
+          );
+          if (prevDir > 0) {
+            grad.addColorStop(0, 'rgba(0,0,0,1)');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+          } else {
+            grad.addColorStop(0, 'rgba(0,0,0,0)');
+            grad.addColorStop(1, 'rgba(0,0,0,1)');
+          }
+          ctx.globalCompositeOperation = 'destination-in';
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.drawImage(srcCanvas, 0, 0, w, h);
+          ctx.globalCompositeOperation = 'source-over';
+        } else {
+          ctx.globalCompositeOperation = 'copy';
+          ctx.drawImage(srcCanvas, 0, 0, w, h);
+          ctx.globalCompositeOperation = 'source-over';
+        }
+
+        const initialMask = formatShaderWipeMask(0.0, shaderSlideDirection);
+        snapCanvas.style.maskImage = initialMask;
+        snapCanvas.style.webkitMaskImage = initialMask;
+        snapCanvas.style.visibility = 'visible';
+        snapCanvas.style.opacity = '1';
+      }
+    }
+
+    activeShaderIdRef.current = activeShader.id;
+    shaderWipeDirRef.current = shaderSlideDirection;
+    shaderTransitionProgressRef.current = 0.0;
+    skipShaderCompileDeltaRef.current = true;
+
+    mat.uniforms.uShaderSlideDir.value = shaderSlideDirection;
+    mat.uniforms.uShaderMix.value = 0.0;
+    mat.vertexShader = activeShader.vertexShader;
+    mat.fragmentShader = activeShader.fragmentShader;
+    mat.needsUpdate = true;
+
+    // Pre-compile & warm-render the incoming shader hidden behind the 100% opaque snapshot
+    gl.render(scene, camera);
+  }, [activeShader, shaderSlideDirection, gl, scene, camera, snapshotCanvasRef]);
 
   const placeholder = useMemo(() => createPlaceholderTexture(), []);
   const shadowPlaceholder = useMemo(() => createShadowPlaceholderTexture(), []);
@@ -209,6 +311,8 @@ function SculpturalBasRelief({
       uWorldToPortraitUv: { value: new THREE.Vector2(0.18, 0.31) },
       uArtistMix: { value: 1.0 },
       uSlideDir: { value: 1.0 },
+      uShaderMix: { value: 1.0 },
+      uShaderSlideDir: { value: 1.0 },
     }),
     [placeholder, shadowPlaceholder, trailTexture, initialMatTexture]
   );
@@ -376,6 +480,33 @@ function SculpturalBasRelief({
     const rawMatT = materialTransitionProgressRef.current;
     const easedMaterialMix = 1.0 - Math.pow(1.0 - rawMatT, 3.2);
 
+    // Advance Directional Shader Snapshot Wipe + Sculptural Wave Crest (duration ~ 0.72s)
+    if (shaderTransitionProgressRef.current < 1.0) {
+      if (skipShaderCompileDeltaRef.current) {
+        skipShaderCompileDeltaRef.current = false;
+      } else {
+        shaderTransitionProgressRef.current = Math.min(
+          1.0,
+          shaderTransitionProgressRef.current + dt * 1.38
+        );
+      }
+      const rawShaderT = shaderTransitionProgressRef.current;
+      const easedShader = 1.0 - Math.pow(1.0 - rawShaderT, 3.0);
+      const snapCanvas = snapshotCanvasRef.current;
+      if (snapCanvas) {
+        if (rawShaderT >= 1.0) {
+          snapCanvas.style.opacity = '0';
+          snapCanvas.style.visibility = 'hidden';
+        } else {
+          const wipeMask = formatShaderWipeMask(easedShader, shaderWipeDirRef.current);
+          snapCanvas.style.maskImage = wipeMask;
+          snapCanvas.style.webkitMaskImage = wipeMask;
+        }
+      }
+    }
+    const rawShaderT = shaderTransitionProgressRef.current;
+    const easedShaderMix = 1.0 - Math.pow(1.0 - rawShaderT, 3.0);
+
     // 1. Manage Low-Frequency Autonomous Random Pulses (when enabled)
     let dominantPulse: AutonomousPulse | null = null;
     let maxPulseEnv = 0;
@@ -502,6 +633,7 @@ function SculpturalBasRelief({
       u.uPlaneAspect.value = planeAspect;
       u.uArtistMix.value = easedArtistMix;
       u.uMaterialMix.value = easedMaterialMix;
+      u.uShaderMix.value = easedShaderMix;
 
       // Exact isotropic conversion from world-space XY displacement to Cover-mapped Portrait UV
       const currImgAspect = Math.max(0.1, u.uImageAspect.value);
@@ -528,10 +660,11 @@ function SculpturalBasRelief({
     }
 
     if (meshRef.current) {
-      // Subtle 3D Y-axis rotational bank when horizontally switching artists
-      const transitionBankY = Math.sin(rawT * Math.PI) * slideDirection * -0.045;
+      // Subtle 3D Y-axis rotational bank when horizontally switching artists or shaders
+      const artistBankY = Math.sin(rawT * Math.PI) * slideDirection * -0.045;
+      const shaderBankY = Math.sin(rawShaderT * Math.PI) * shaderWipeDirRef.current * -0.022;
       const targetRotX = -smoothedMouse.current.y * 0.018;
-      const targetRotY = smoothedMouse.current.x * 0.022 + transitionBankY;
+      const targetRotY = smoothedMouse.current.x * 0.022 + artistBankY + shaderBankY;
       meshRef.current.rotation.x = THREE.MathUtils.lerp(meshRef.current.rotation.x, targetRotX, dt * 3);
       meshRef.current.rotation.y = THREE.MathUtils.lerp(meshRef.current.rotation.y, targetRotY, dt * 4.5);
 
@@ -559,12 +692,15 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
   activeMaterial = defaultMaterial,
   materialSlideDirection = 1,
   activeShader = defaultShader,
+  shaderSlideDirection = 1,
   hotspots,
   isPlaying,
   scrollProgress,
   themeMode,
   ambientPulseEnabled,
 }) => {
+  const snapshotCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
   return (
     <div
       className={`fixed inset-0 z-0 pointer-events-none select-none overflow-hidden transition-colors duration-700 ${
@@ -591,13 +727,21 @@ export const BasReliefCanvas: React.FC<BasReliefSceneProps> = ({
           activeMaterial={activeMaterial}
           materialSlideDirection={materialSlideDirection}
           activeShader={activeShader}
+          shaderSlideDirection={shaderSlideDirection}
           hotspots={hotspots}
           isPlaying={isPlaying}
           scrollProgress={scrollProgress}
           themeMode={themeMode}
           ambientPulseEnabled={ambientPulseEnabled}
+          snapshotCanvasRef={snapshotCanvasRef}
         />
       </Canvas>
+      <canvas
+        ref={snapshotCanvasRef}
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full pointer-events-none will-change-[mask-image,opacity]"
+        style={{ opacity: 0, visibility: 'hidden' }}
+      />
     </div>
   );
 };

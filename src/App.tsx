@@ -16,6 +16,7 @@ export function App() {
   const [activeMaterial, setActiveMaterial] = useState<MaterialPreset>(defaultMaterial);
   const [materialSlideDir, setMaterialSlideDir] = useState<-1 | 1>(1);
   const [activeShaderId, setActiveShaderId] = useState<string>(defaultShader.id);
+  const [shaderSlideDir, setShaderSlideDir] = useState<-1 | 1>(1);
   const activeShader = shaderPresets.find((s) => s.id === activeShaderId) ?? defaultShader;
   const [isEntering, setIsEntering] = useState<boolean>(false);
   const [currentTrack, setCurrentTrack] = useState<Track>(artists[0].tracks[0]);
@@ -259,16 +260,23 @@ export function App() {
     [activeMaterial.id]
   );
 
-  const handleSelectShader = useCallback((shaderId: string) => {
-    if (shaderPresets.some((s) => s.id === shaderId)) {
+  const handleSelectShader = useCallback(
+    (shaderId: string) => {
+      const targetIdx = shaderPresets.findIndex((s) => s.id === shaderId);
+      const currentIdx = Math.max(0, shaderPresets.findIndex((s) => s.id === activeShaderId));
+      if (targetIdx < 0 || targetIdx === currentIdx) return;
+
+      setShaderSlideDir(targetIdx > currentIdx ? 1 : -1);
       setActiveShaderId(shaderId);
-    }
-  }, []);
+    },
+    [activeShaderId]
+  );
 
   const handleCycleShader = useCallback(
     (direction: -1 | 1) => {
       const currentIdx = Math.max(0, shaderPresets.findIndex((s) => s.id === activeShaderId));
       const nextIdx = (currentIdx + direction + shaderPresets.length) % shaderPresets.length;
+      setShaderSlideDir(direction);
       setActiveShaderId(shaderPresets[nextIdx].id);
     },
     [activeShaderId]
@@ -436,6 +444,7 @@ export function App() {
         activeMaterial={activeMaterial}
         materialSlideDirection={materialSlideDir}
         activeShader={activeShader}
+        shaderSlideDirection={shaderSlideDir}
         hotspots={activeArtist.hotspots}
         isPlaying={isPlaying}
         scrollProgress={scrollProgress}
