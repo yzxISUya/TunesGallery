@@ -254,33 +254,50 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
       float toneMargin = layerTone - reachThresh;
 
       if (toneMargin > 0.0) {
-        float segHalfLen = mix(0.25, 0.38, smoothstep(0.16, 0.80, layerTone))
-                         * (1.0 + (hSeg.x - 0.5) * 0.28 * STROKE_IRREGULARITY);
-        float normS = abs(localS) / max(segHalfLen, 0.14);
+        float segHalfLen = clamp(
+          mix(0.25, 0.38, smoothstep(0.16, 0.80, layerTone))
+          * (1.0 + (hSeg.x - 0.5) * 0.28 * STROKE_IRREGULARITY),
+          0.14, 0.49
+        );
+        // Normalized stroke progress along right-handed wrist pull (+localS touch-down -> -localS flick-off):
+        // strokeU = 0.0 at upper-right nib landing, strokeU = 1.0 at lower-left lift-off flick
+        float strokeU = 0.5 - localS / (2.0 * segHalfLen);
 
-        if (normS < 1.0) {
-          float wristFlick = (fract(hSeg.x * 4.3 + hSeg.y) - 0.5) * 0.30 * STROKE_IRREGULARITY * localS;
+        if (strokeU > 0.0 && strokeU < 1.0) {
+          // Asymmetric Micron Pen Longitudinal Profile:
+          // 1) Short rounded touch-down (~6%, u in [0.00, 0.06]): semicircular nib landing + subtle micro dwell
+          float headT = clamp(strokeU / 0.06, 0.0, 1.0);
+          float headCap = sqrt(headT * (2.0 - headT));
+          float startDwell = 1.0 + 0.06 * sin(clamp((strokeU - 0.012) / 0.075, 0.0, 1.0) * 3.14159265);
+
+          // 2) Clean uniform Micron shaft across middle ~75%–80% (flat at 1.0 through 0.74; >=92% up to 0.805)
+          // 3) Elongated wrist flick (~26%, u in [0.74, 1.00]): C1-smooth lift-off sweeping to a razor needle tip
+          float tailT = clamp((strokeU - 0.74) / 0.26, 0.0, 1.0);
+          float tailCap = pow(1.0 - tailT * tailT, 1.45);
+          float tipTaper = headCap * startDwell * tailCap;
+
+          // Steady wrist track on landing & shaft, with brisk slight whip acceleration into the flick tail
+          float flickDeflect = (strokeU - 0.35 + 0.42 * tailT * tailT) * segHalfLen * 2.0;
+          float wristFlick = (fract(hSeg.x * 4.3 + hSeg.y) - 0.5) * 0.24 * STROKE_IRREGULARITY * flickDeflect;
           float centerPos = 0.5 + ((hTrack.y - 0.5) * 0.22 + (hSeg.x - 0.5) * 0.16) * STROKE_IRREGULARITY + wristFlick;
           float distPx = abs(cellU - centerPos) * invFwU;
 
-          // Clean Micron Technical-Pen Profile: uniform crisp shaft across middle ~82% of stroke,
-          // with short, decisive lift-off tips at the outer 18% ends!
-          float tipTaper = smoothstep(1.0, 0.80, normS);
           float featherTaper = smoothstep(0.0, 0.06, toneMargin);
           // Restrained ±5% technical-pen touch keeps the 3 regional Micron gauges clean & readable
           float micronSteady = mix(1.0, 0.95 + 0.10 * fract(hSeg.x * 3.71 + hSeg.y * 5.13), STROKE_IRREGULARITY);
 
-          // Mid-stroke probabilistic dry-nib skip over rough paper valleys
+          // Mid-stroke probabilistic dry-nib skip: firm ink at touch-down (>0.10), brisker toward accelerated tail (<0.86)
           float dryNibPinch = 1.0;
           float skipDotInk = 0.0;
-          if (DRY_SKIP_PROBABILITY > 0.001 && normS < 0.82) {
+          if (DRY_SKIP_PROBABILITY > 0.001 && strokeU > 0.10 && strokeU < 0.86) {
             float skipFreq = 64.0;
             float skipCoord = sRaw * skipFreq + hTrack.y * 23.1 + fr * 7.7;
             float skipCell = floor(skipCoord);
             float skipLocal = (skipCoord - skipCell) - 0.5;
             vec2 hSkip = hash22(vec2(strokeId * 1.93 + seed, skipCell * 2.69 + fr * 13.0));
 
-            float skipChance = DRY_SKIP_PROBABILITY * (0.42 + 1.25 * paperValley) * toneSkipMod;
+            float speedSkipBias = mix(0.72, 1.32, smoothstep(0.16, 0.78, strokeU));
+            float skipChance = DRY_SKIP_PROBABILITY * (0.42 + 1.25 * paperValley) * toneSkipMod * speedSkipBias;
 
             if (hSkip.x < skipChance) {
               float skipCenter = (hSkip.y - 0.5) * 0.24;
@@ -297,15 +314,17 @@ export const BARGUE_HATCHING_FRAGMENT_SHADER = /* glsl */ `
             }
           }
 
-          float effHalfDuty = baseHalfDuty * micronSteady * tipTaper * featherTaper
-                            * dryNibPinch * creaseLift * toothScrape * musicRipple;
-          float halfWidthPx = effHalfDuty * invFwU;
+          // Lock 100% solid shaft floor first so every Micron tier renders dark & crisp even at 1x DPR,
+          // then apply tipTaper so both the 6% rounded start apex and 26% flick tail taper smoothly to 0px!
+          float shaftDuty = baseHalfDuty * micronSteady * creaseLift * toothScrape * musicRipple;
+          float shaftHalfPx = max(shaftDuty * invFwU, 0.38);
+          float halfWidthPx = shaftHalfPx * tipTaper * featherTaper * dryNibPinch;
 
           float strokeInk = 0.0;
-          if (halfWidthPx > 0.20) {
-            // Pure geometric 1px SDF anti-aliasing (zero artificial gray opacity fade!)
-            float aaCenter = max(halfWidthPx, 0.38);
-            strokeInk = 1.0 - smoothstep(aaCenter - 0.46, aaCenter + 0.46, distPx);
+          if (halfWidthPx > 0.03) {
+            float aaCenter = max(halfWidthPx, 0.34);
+            float tipGain = smoothstep(0.03, 0.36, halfWidthPx);
+            strokeInk = (1.0 - smoothstep(aaCenter - 0.45, aaCenter + 0.45, distPx)) * tipGain;
           }
           layerInk = max(layerInk, max(strokeInk, skipDotInk));
         }
